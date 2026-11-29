@@ -4,15 +4,19 @@
 from __future__ import annotations
 
 import argparse
+import atexit
+from bisect import bisect_left, bisect_right
 import codecs
-from collections import deque
+from collections import OrderedDict, deque
 from contextlib import contextmanager
 from functools import lru_cache
 import os
 import re
 import sys
+import weakref
 from time import perf_counter
 from pathlib import Path
+from shiboken6 import isValid
 
 from PySide6.QtCore import (
     QAbstractAnimation, QByteArray, QCoreApplication, QEasingCurve, QEvent, QEventLoop,
@@ -86,10 +90,25 @@ from project_search import ProjectSearchPanel
 from project_colors import (ProjectFileSystemModel, ProjectColorPopup,
                             split_project_color, color_header)
 from markup import MarkupController
+from viewport_layout import ViewportDocumentLayout
 from settings_ui import SettingsDialog
 from app_settings import ProjectSettings
 from ai_requests import AIPanel
 from kokoro_tts.footer import KokoroFooter
+
+
+def finish_deferred_deletes():
+    """Finish scheduled Qt destruction before Python collects wrapper cycles.
+
+    main() drains these after the event loop. Embedded/offscreen callers can
+    schedule deleteLater() without ever running an application event loop.
+    """
+    app = QCoreApplication.instance()
+    if app is not None and isValid(app):
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
+atexit.register(finish_deferred_deletes)
 
 
 APP_NAME = "Write"
@@ -354,6 +373,7 @@ class HeadingBlockData(QTextBlockUserData):
         self.syntax_in_code = None
         self.syntax_out_code = None
         self.spelling_fence = None
+        self.presentation_generation = -1
 
 
 class SourceStats:
@@ -380,6 +400,17 @@ class SourceStats:
     def mark_saved(self):
         self.saved = self.blocks.copy()
         self.differences = 0
+
+    def reset_from_text(self, document, text):
+        blocks = [line.replace('\u00a0', ' ').replace('\u2028', '\n') for line in
+                  text.replace('\r\n', '\n').replace('\r', '\n').replace('\u2029', '\n').split('\n')]
+        if len(blocks) != document.blockCount():
+            self.update(document, 0, document.characterCount() - 1)
+            return
+        self.blocks = blocks
+        self.counts = [len(line.split()) for line in blocks]
+        self.word_count = sum(self.counts)
+        self.differences = sum(self.mismatch(i) for i in range(len(blocks)))
 
     def update(self, document, position, added):
         first = document.findBlock(position).blockNumber()
@@ -424,23 +455,30 @@ class TableCells:
     """Materialize a loaded table row only when it is visible or idle work reaches it."""
 
     def __init__(self, editor, record):
-        self.editor = editor
+        self.editor = weakref.proxy(editor)
         self.record = record
         self.documents = None
-        self.estimates = [max(64.0, editor.fontMetrics().horizontalAdvance(
-            record.text[start:end].strip()) + 24) for start, end in record.cells[0]]
+        self._estimates = None
+
+    @property
+    def estimates(self):
+        if self._estimates is None:
+            self._estimates = [max(64.0, self.editor.fontMetrics().horizontalAdvance(
+                self.record.text[start:min(end, start + 256)].strip()) + 24)
+                for start, end in self.record.cells[0]]
+        return self._estimates
 
     def prepare(self):
         if self.documents is None:
             self.documents = self.editor.table_cell_documents(self.record)
-            # Measure the unwrapped cells in the same bounded batch, before
-            # paint assigns viewport widths. Final aggregation then stays cheap.
+            # Cache intrinsic measurements for later repaints. The column
+            # sample stays fixed while additional rows are materialized.
             for document in self.documents:
                 TableLayout.intrinsic_width(document)
         return self.documents
 
     def __len__(self):
-        return len(self.estimates)
+        return len(self.record.cells[0])
 
     def __iter__(self):
         return iter(self.prepare())
@@ -458,19 +496,11 @@ class TableLayout:
         self.natural = [max(64.0, max((
             docs.estimates[i] if isinstance(docs, TableCells) and docs.documents is None
             else self.intrinsic_width(docs[i]) + 24
-            for _, docs in rows if i < len(docs)), default=64.0))
+            for _, docs in rows[:32] if i < len(docs)), default=64.0))
             for i in range(len(alignment))]
         self.available = None
         self.widths = []
         self.prepared = {}
-
-    def finish_measurements(self):
-        natural = [max(64.0, max((self.intrinsic_width(docs[i]) + 24
-                   for _, docs in self.rows if i < len(docs)), default=64.0))
-                   for i in range(len(self.alignment))]
-        if natural != self.natural:
-            self.natural = natural
-            self.available = None
 
     @staticmethod
     def intrinsic_width(doc):
@@ -513,16 +543,33 @@ class MarkdownHighlighter(QSyntaxHighlighter):
     def __init__(self, document, theme, editor=None):
         super().__init__(document)
         self.enabled = True
-        self.editor = editor
+        self.editor = weakref.proxy(editor) if editor is not None else None
         self.active_block = editor.textCursor().block() if editor else None
         self.active_code_panel = None
+        self.progressive = False
+        self.generation = 0
+        self.heading_index = None
+        self._indexed_markdown = None
+        self.markup_signature = None
+        document._write_highlighter = self
         if editor:
+            # Delete highlighters before their documents when an editor is
+            # destroyed. Qt's text control must not own the same document.
+            self.setParent(editor)
+            document.setParent(None)
+            document.setParent(editor)
             editor.highlighter = self
-            editor.cursorPositionChanged.connect(self.update_active_block)
-            editor.sourceChanged.connect(editor.schedule_code_panel_update)
         self.update_colors(theme)
 
     def rehighlight(self):
+        self.markup_signature = getattr(getattr(self.editor, 'markup_controller', None),
+                                        '_rule_signature', None)
+        if self.progressive:
+            self.generation += 1
+            if self.heading_index is None or self._indexed_markdown != self.enabled:
+                self.prepare_structure()
+            self.editor.highlight_visible_blocks()
+            return
         document = self.document()
         layout_enabled = document is not None and document.isLayoutEnabled()
         if layout_enabled:
@@ -537,8 +584,64 @@ class MarkdownHighlighter(QSyntaxHighlighter):
             if layout_enabled:
                 document.setLayoutEnabled(True)
 
+    def prepare_structure(self):
+        """Index block context without allocating character formats or layouts.
+
+        Seed Qt's block states before highlighting an arbitrary viewport. This
+        avoids both incorrect fence context and a state change propagating an
+        initial highlight all the way to the end of the document.
+        """
+        previous = -1
+        self._indexed_markdown = self.enabled
+        self.heading_index = []
+        texts = self.editor.source_stats.blocks
+        for number, text in enumerate(texts):
+            # Ordinary source needs neither a QTextBlock wrapper nor user data.
+            # -1 is also Qt's initial block state, so viewport highlighting does
+            # not propagate through the untouched tail.
+            if previous not in (1, 2, 3, 4) and not any(mark in text for mark in ('`', '~', '|', '#')):
+                previous = -1
+                continue
+            block = self.document().findBlockByNumber(number)
+            text = block.text()
+            state, heading = -1, None
+            fence = re.match(r'^\s*(`{3,}|~{3,})', text) if '`' in text or '~' in text else None
+            if self.enabled:
+                if previous == 1:
+                    state = 0 if fence else 1
+                elif fence:
+                    state = 1
+                else:
+                    parsed = table_cells(text) if '|' in text else None
+                    if parsed is not None:
+                        following = block.next()
+                        alignment = table_alignment(following.text()) if following.isValid() else None
+                        if alignment is not None and len(parsed[0]) == len(alignment):
+                            state = 2
+                        elif (previous == 2 and table_alignment(text) is not None
+                              and len(parsed[0]) == len(table_cells(block.previous().text())[0])):
+                            state = 3
+                        elif previous in (3, 4):
+                            state = 4
+                    if state == -1 and text.startswith('#'):
+                        match = re.match(r'^(#{1,6})\s+(.*)$', text)
+                        if match:
+                            heading = (len(match[1]), re.sub(r'\s+#+\s*$', '', match[2]).strip())
+            block.setUserState(state)
+            cache = self.editor.block_data(block)
+            cache.syntax_source = text
+            cache.syntax_in_code = previous == 1
+            cache.syntax_out_code = state == 1
+            cache.syntax_heading = heading
+            cache.spelling_fence = re.match(r'^ {0,3}(`{3,}|~{3,})', text) if fence else None
+            if heading is not None:
+                self.heading_index.append((block, *heading))
+            self.editor.record_panel_block(block, text)
+            previous = state
+
     def update_active_block(self):
-        if self.document() is None or (self.editor and self.editor._loading_document):
+        if (self.document() is None or (self.editor and (
+                self.editor._loading_document or self.editor.highlighter is not self))):
             return
         block = None if self.editor._cursor_dismissed else self.editor.textCursor().block()
         if block == self.active_block:
@@ -588,7 +691,7 @@ class MarkdownHighlighter(QSyntaxHighlighter):
         self.code = theme['md_code']
         self.quote = theme['md_quote']
         self.rehighlight()
-        if self.editor:
+        if self.editor and not self.editor._loading_document:
             self.editor.update_code_panels()
 
     def code_format(self):
@@ -631,13 +734,14 @@ class MarkdownHighlighter(QSyntaxHighlighter):
             cache.spelling_fence = (re.match(r'^ {0,3}(`{3,}|~{3,})', text)
                                     if '`' in text or '~' in text else None)
             cache.syntax_heading = self.block_heading
+            cache.presentation_generation = self.generation
             self.editor.record_panel_block(self.currentBlock(), text)
 
     def highlight_source_block(self, text):
         self.block_text = text
         self.block_heading = None
         self.block_is_bmp = text.isascii() or not any(ord(char) > 0xffff for char in text)
-        self.setCurrentBlockState(0)
+        self.setCurrentBlockState(-1 if self.progressive else 0)
         if not self.enabled:
             return
         # Most prose contains no Markdown. Establish the state, then avoid all
@@ -778,6 +882,32 @@ class MarkdownHighlighter(QSyntaxHighlighter):
             self.source_format(0, len(text), fmt(Qt.GlobalColor.transparent))
 
 
+def release_editor_documents(documents):
+    """Detach highlighters while documents are alive, before Qt deletes children."""
+    for document in list(documents):
+        if not isValid(document):
+            continue
+        highlighter = getattr(document, '_write_highlighter', None)
+        if highlighter is not None and isValid(highlighter) and highlighter.document() is document:
+            highlighter.active_block = None
+            highlighter.active_code_panel = None
+            highlighter.setDocument(None)
+        # Cursors stored in presentation selections must release the document's
+        # private text data before QTextDocument's destructor runs.
+        if hasattr(document, '_write_presentation'):
+            del document._write_presentation
+
+
+def dispose_editor_document(document):
+    highlighter = getattr(document, '_write_highlighter', None)
+    owns_highlighter = (highlighter is not None and isValid(highlighter)
+                        and highlighter.document() is document)
+    release_editor_documents([document])
+    if owns_highlighter:
+        highlighter.deleteLater()
+    document.deleteLater()
+
+
 class NoteEditor(QTextEdit):
     files_dropped = Signal(list)
     sourceChanged = Signal()
@@ -785,12 +915,21 @@ class NoteEditor(QTextEdit):
     sourceEdited = Signal(int, int, int)
     documentAboutToChange = Signal()
     firstLoadPainted = Signal()
+    viewportChanged = Signal()
 
     def __init__(self):
         super().__init__()
+        self._active_document = self.document()
+        self._document_refs = weakref.WeakSet([self._active_document])
+        documents = self._document_refs
+        self.destroyed.connect(lambda: release_editor_documents(documents))
+        self.document()._write_spacing = 0
+        self.document()._write_layout = ViewportDocumentLayout(self.document())
+        self.document().setDocumentLayout(self.document()._write_layout)
         self.source_stats = SourceStats()
         self._formatting_document = False
         self._loading_document = False
+        self._highlighting_visible = False
         self._defer_tables = False
         self._awaiting_first_paint = False
         self._table_pending = deque()
@@ -800,6 +939,7 @@ class NoteEditor(QTextEdit):
         self._panel_blocks = {}
         self._panels_dirty = False
         self._panel_full_update = True
+        self._panel_viewport = None
         self.document().contentsChange.connect(self.on_contents_change)
         self.document().modificationChanged.connect(self.modificationChanged)
         self.max_page_width = 0
@@ -818,6 +958,8 @@ class NoteEditor(QTextEdit):
         self._code_update_timer = QTimer(self)
         self._code_update_timer.setSingleShot(True)
         self._code_update_timer.timeout.connect(self.flush_panel_update)
+        self.sourceChanged.connect(self.schedule_code_panel_update)
+        self.cursorPositionChanged.connect(self.update_active_highlighter)
         self._table_prepare_timer = QTimer(self)
         self._table_prepare_timer.setSingleShot(True)
         self._table_prepare_timer.timeout.connect(self.prepare_table_batch)
@@ -836,21 +978,93 @@ class NoteEditor(QTextEdit):
         self._layout_batch_depth = 0
         self._batched_documents = []
         self.verticalScrollBar().rangeChanged.connect(self.update_scroll_range)
+        self.verticalScrollBar().valueChanged.connect(self.visible_region_changed)
         self.document().documentLayout().documentSizeChanged.connect(self.update_scroll_range)
         self.update_scroll_range()
 
     def update_scroll_range(self, *_):
         """Leave half a viewport of scroll space after the actual document."""
+        if _ and hasattr(_[0], 'height'):
+            self.document()._write_height = _[0].height()
         if self._updating_scroll_range or self._loading_document or self._layout_batch_depth:
             return
         self._updating_scroll_range = True
         try:
             height = self.viewport().height()
-            document_height = self.document().documentLayout().documentSize().height()
+            # documentSize() forces QTextDocumentLayout to finish its lazy
+            # layout. Use the size Qt reports as layout progresses instead.
+            document_height = getattr(self.document(), '_write_height', 0)
             maximum = max(0, round(document_height) - height + height // 2)
             self.verticalScrollBar().setRange(0, maximum)
         finally:
             self._updating_scroll_range = False
+
+    def update_active_highlighter(self):
+        highlighter = getattr(self, 'highlighter', None)
+        if highlighter:
+            highlighter.update_active_block()
+
+    def visible_region_changed(self, *_):
+        if self._loading_document or self._layout_batch_depth or self._highlighting_visible:
+            return
+        self.highlight_visible_blocks()
+        self.schedule_code_panel_update()
+        self.viewportChanged.emit()
+
+    def highlight_visible_blocks(self, *, initial=False):
+        highlighter = getattr(self, 'highlighter', None)
+        if (highlighter is None or not highlighter.progressive or self._highlighting_visible
+                or highlighter.document() is not self.document()):
+            return
+        self._highlighting_visible = True
+        document = self.document()
+        enabled = document.isLayoutEnabled()
+        modified = document.isModified()
+        changed = False
+        try:
+            anchor = self.cursorForPosition(QPoint(0, 0)) if not initial else None
+            anchor_top = self.cursorRect(anchor).top() if anchor is not None else 0
+            block = (document.firstBlock() if initial else
+                     self.cursorForPosition(QPoint(0, -self.viewport().height())).block())
+            end = (min(document.blockCount(), 96) if initial else
+                   self.cursorForPosition(QPoint(self.viewport().width(),
+                                                 self.viewport().height() * 2)).blockNumber() + 2)
+            pending = []
+            while block.isValid() and block.blockNumber() < end:
+                cache = self.block_data(block)
+                if (cache.presentation_generation != highlighter.generation
+                        or cache.syntax_source != block.text()):
+                    pending.append(block)
+                block = block.next()
+            if not pending:
+                return
+            document.setLayoutEnabled(False)
+            for block in pending:
+                highlighter.rehighlightBlock(block)
+            changed = True
+            document.setLayoutEnabled(enabled)
+            if enabled and changed:
+                # QTextEdit's hit testing needs consistent paragraph geometry
+                # after font/marker changes. Complete base layout once per newly
+                # formatted viewport, never once per paragraph or scrollbar tick.
+                self.update_scroll_range(document.documentLayout().documentSize())
+            if anchor is not None and anchor.block().isValid():
+                shift = self.cursorRect(anchor).top() - anchor_top
+                if shift:
+                    bar = self.verticalScrollBar()
+                    bar.setValue(bar.value() + shift)
+        finally:
+            document.setLayoutEnabled(enabled)
+            document.setModified(modified)
+            self._highlighting_visible = False
+
+    _presentation_fields = ('_panel_blocks', '_panels_dirty', '_panel_full_update',
+                            'code_panels', 'table_regions', '_table_layouts',
+                            '_code_selections', '_table_selections', '_table_edit_position')
+
+    def retain_presentation(self):
+        self.document()._write_presentation = {
+            name: getattr(self, name) for name in self._presentation_fields}
 
     def setExtraSelections(self, selections):  # noqa: N802 (Qt API)
         self._spelling_selections = list(selections)
@@ -867,6 +1081,7 @@ class NoteEditor(QTextEdit):
                 if self._layout_batch_depth == 1:
                     for document in self._batched_documents:
                         document.setLayoutEnabled(True)
+                        document._write_height = document.documentLayout().documentSize().height()
                     self._batched_documents.clear()
             finally:
                 self._layout_batch_depth -= 1
@@ -883,8 +1098,12 @@ class NoteEditor(QTextEdit):
     def on_contents_change(self, position, removed, added):
         # Syntax highlighting emits textChanged even when no source changed.
         # contentsChange reports character edits separately from that display work.
-        if not self._formatting_document and (removed or added):
+        if not self._formatting_document and not self._loading_document and (removed or added):
             document = self.document()
+            document._write_source_revision = getattr(document, '_write_source_revision', 0) + 1
+            highlighter = getattr(self, 'highlighter', None)
+            if highlighter:
+                highlighter.heading_index = None
             self.source_stats.update(document, position, added)
             # Qt highlights the edited range and propagates changed block states.
             # Table recognition also looks ahead one line, so refresh the range's
@@ -896,7 +1115,7 @@ class NoteEditor(QTextEdit):
             self.sourceEdited.emit(position, removed, added)
             self.sourceChanged.emit()
 
-    def setPlainText(self, text, *, defer_presentation=False):  # noqa: N802 (Qt API)
+    def setPlainText(self, text, *, defer_presentation=False, markdown=None):  # noqa: N802 (Qt API)
         old_document = self.document()
         removed = old_document.characterCount() - 1
         self.documentAboutToChange.emit()
@@ -907,15 +1126,41 @@ class NoteEditor(QTextEdit):
         self._defer_tables = defer_presentation
         self._awaiting_first_paint = defer_presentation
         highlighter = getattr(self, 'highlighter', None)
-        if highlighter is not None:
-            highlighter.setParent(self)
-            highlighter.setDocument(None)
-        document = QTextDocument(self)
+        document = QTextDocument()
+        self._document_refs.add(document)
+        document._write_source_lines = text.replace('\r\n', '\n').replace('\r', '\n').replace('\u2029', '\n').split('\n')
+        document._write_spacing = self.paragraph_spacing
+        if len(document._write_source_lines) <= 128 and len(text) <= 32768:
+            # For a short note Qt's native C++ layout is cheaper than crossing
+            # into Python for each geometry query. Keep viewport layout for
+            # documents where avoiding offscreen shaping repays that overhead.
+            document._write_layout = document.documentLayout()
+        else:
+            document._write_layout = ViewportDocumentLayout(document)
+            document.setDocumentLayout(document._write_layout)
         document.setLayoutEnabled(False)
         if self._layout_batch_depth:
             self._batched_documents.append(document)
         document.setDefaultFont(old_document.defaultFont())
         document.setDocumentMargin(old_document.documentMargin())
+        if highlighter is not None:
+            # Attach to an empty document so Qt doesn't queue a whole-document
+            # initial pass. Retained documents keep their own highlighter.
+            previous = highlighter
+            enabled = previous.enabled if markdown is None else markdown
+            if old_document.property('tabRetained'):
+                highlighter = MarkdownHighlighter(document, previous.theme, self)
+            else:
+                highlighter.setParent(self)
+                highlighter.setDocument(document)
+                document._write_highlighter = highlighter
+                highlighter.heading_index = None
+                highlighter.active_code_panel = None
+            highlighter.enabled = enabled
+            highlighter.progressive = defer_presentation
+            highlighter.markup_signature = getattr(getattr(self, 'markup_controller', None),
+                                                  '_rule_signature', None)
+        document.setParent(self)
         # Populate and format the detached document without notifying source
         # consumers or highlighting during its first layout in QTextEdit.
         document.blockSignals(True)
@@ -927,26 +1172,35 @@ class NoteEditor(QTextEdit):
         block_format.setBottomMargin(self.paragraph_spacing)
         formatting_cursor.mergeBlockFormat(block_format)
         document.setUndoRedoEnabled(True)
-        document.blockSignals(False)
         if old_document.property("tabRetained"):
             self.source_stats = SourceStats()
-        self.source_stats.update(document, 0, document.characterCount() - 1)
+        self.source_stats.reset_from_text(document, text)
+        document._write_source_lines = self.source_stats.blocks
         old_document.modificationChanged.disconnect(self.modificationChanged)
         # Swap complete documents rather than deleting live paragraphs inside
         # QTextEdit's current document while its layout and cursors are active.
         old_document.setParent(None)
         self.setDocument(document)
+        self._active_document = document
         document.documentLayout().documentSizeChanged.connect(self.update_scroll_range)
         old_document.setParent(self)
         document.contentsChange.connect(self.on_contents_change)
         document.modificationChanged.connect(self.modificationChanged)
+        # QTextEdit adjusts the document when attaching it. Keep those changes
+        # from triggering QSyntaxHighlighter's automatic whole-document pass.
+        document.blockSignals(False)
         try:
             if highlighter is not None:
-                highlighter.setDocument(document)
                 highlighter.active_block = (None if self._cursor_dismissed
                                             else document.firstBlock())
-                # An explicit pass also consumes Qt's queued initial highlight.
-                highlighter.rehighlight()
+                if defer_presentation:
+                    highlighter.prepare_structure()
+                    self.highlight_visible_blocks(initial=True)
+                    # Qt needs the unformatted tail invalidated as well when
+                    # an entire document was populated with layout disabled.
+                    document.markContentsDirty(0, document.characterCount())
+                else:
+                    highlighter.rehighlight()
         finally:
             if not self._layout_batch_depth:
                 document.setLayoutEnabled(True)
@@ -957,10 +1211,10 @@ class NoteEditor(QTextEdit):
         self.sourceChanged.emit()
         # Let source consumers release old block/cursor references first.
         if not old_document.property("tabRetained"):
-            old_document.deleteLater()
-        self.update_scroll_range()
+            dispose_editor_document(old_document)
+        self.update_scroll_range(document.documentLayout().documentSize())
 
-    def restore_tab_document(self, document, stats):
+    def restore_tab_document(self, document, stats, *, defer_layout=False):
         """Attach a retained document with its undo stack and source statistics."""
         old = self.document()
         self.documentAboutToChange.emit()
@@ -969,30 +1223,30 @@ class NoteEditor(QTextEdit):
         old.documentLayout().documentSizeChanged.disconnect(self.update_scroll_range)
         self.reset_document_state()
         self._loading_document = True
-        highlighter = getattr(self, 'highlighter', None)
-        if highlighter:
-            highlighter.setParent(self)
-            highlighter.setDocument(None)
         old.setParent(None)
-        self.setDocument(document)
+        blocked = document.blockSignals(True)
+        document._write_layout.attaching = True
+        try:
+            self.setDocument(document)
+        finally:
+            document._write_layout.attaching = defer_layout
+            document.blockSignals(blocked)
+        self._active_document = document
         old.setParent(self)
         if not old.property("tabRetained"):
-            old.deleteLater()
+            dispose_editor_document(old)
         self.source_stats = stats
+        self.highlighter = document._write_highlighter
         document.contentsChange.connect(self.on_contents_change)
         document.modificationChanged.connect(self.modificationChanged)
         document.documentLayout().documentSizeChanged.connect(self.update_scroll_range)
-        if highlighter:
-            layout_enabled = document.isLayoutEnabled()
-            document.setLayoutEnabled(False)
-            try:
-                highlighter.setDocument(document)
-                highlighter.rehighlight()
-            finally:
-                document.setLayoutEnabled(layout_enabled)
+        for name, value in getattr(document, '_write_presentation', {}).items():
+            setattr(self, name, value)
+        # Widths are view-dependent; cell documents and source formats survive.
+        self._defer_tables = True
         self._loading_document = False
         self.sourceChanged.emit()
-        self.update_scroll_range()
+        self.update_scroll_range(document.documentLayout().documentSize())
 
     def clear(self):
         self.setPlainText('')
@@ -1004,22 +1258,20 @@ class NoteEditor(QTextEdit):
         self._table_pending.clear()
         self._awaiting_first_paint = False
         self._highlight_neighbors.clear()
-        self._panel_blocks.clear()
+        self._panel_blocks = {}
         self._panels_dirty = True
         self._table_edit_position = None
         self._panel_full_update = True
+        self._panel_viewport = None
         self.code_panels = []
         self.table_regions = []
-        self._table_layouts.clear()
+        self._table_layouts = {}
         self._copy_pressed_panel = None
         self._hovered_code_panel = None
         self._hovered_link = False
         self._pressed_link = None
         self.viewport().unsetCursor()
         highlighter = getattr(self, 'highlighter', None)
-        if highlighter is not None:
-            highlighter.active_block = None
-            highlighter.active_code_panel = None
         self._code_selections = []
         self._table_selections = []
         self._find_selections = []
@@ -1099,7 +1351,10 @@ class NoteEditor(QTextEdit):
                 del self._panel_blocks[key]
                 self._panels_dirty = True
         records = sorted(self._panel_blocks.values(), key=lambda record: record.block.position())
-        selections_changed = full or self._panels_dirty
+        visible = (self.cursorForPosition(QPoint(0, -self.viewport().height())).blockNumber(),
+                   self.cursorForPosition(QPoint(0, self.viewport().height() * 2)).blockNumber())
+        selections_changed = full or self._panels_dirty or visible != self._panel_viewport
+        self._panel_viewport = visible
         self._panels_dirty = False
         self.code_panels = []
         self._code_selections = []
@@ -1108,6 +1363,7 @@ class NoteEditor(QTextEdit):
             opening = None
             for record in records:
                 block = record.block
+                in_view = not highlighter.progressive or visible[0] <= block.blockNumber() <= visible[1]
                 if full:
                     record.code_selections = record.table_selection = record.docs = None
                     record.table_layout = None
@@ -1129,12 +1385,14 @@ class NoteEditor(QTextEdit):
                         record.table_selection = selection
                         record.parity = parity
                         selections_changed = True
-                    self._table_selections.append(record.table_selection)
+                    if in_view:
+                        self._table_selections.append(record.table_selection)
                     continue
-                if record.code_selections is None:
+                if in_view and record.code_selections is None:
                     record.code_selections = self.code_block_selections(block)
                     selections_changed = True
-                self._code_selections.extend(record.code_selections)
+                if in_view:
+                    self._code_selections.extend(record.code_selections)
                 if opening is None and record.state == 1 and re.match(
                         r"^\s*(?:`{3,}|~{3,})", record.text):
                     opening = block
@@ -1231,8 +1489,8 @@ class NoteEditor(QTextEdit):
         self._table_pending = deque(docs for _, _, rows in self.table_regions
                                     for _, docs in rows if isinstance(docs, TableCells)
                                     and docs.documents is None)
-        if self._table_pending and not self._awaiting_first_paint:
-            self._table_prepare_timer.start(1)
+        # Offscreen rows stay as source and estimates. Scrolling materializes
+        # only the rows that actually enter the viewport.
 
     def prepare_table_batch(self):
         """Prepare offscreen cells in short turns; visible cells prepare in paint."""
@@ -1249,8 +1507,6 @@ class NoteEditor(QTextEdit):
         if self._table_pending:
             self._table_prepare_timer.start(1)
         else:
-            for layout in self._table_layouts.values():
-                layout.finish_measurements()
             self.viewport().update()
 
     def keyPressEvent(self, event):  # noqa: N802 (Qt API)
@@ -1348,6 +1604,9 @@ class NoteEditor(QTextEdit):
         return True
 
     def paintEvent(self, event):  # noqa: N802 (Qt API)
+        self.highlight_visible_blocks()
+        if self._code_update_timer.isActive():
+            self.flush_panel_update()
         super().paintEvent(event)
         highlighter = getattr(self, 'highlighter', None)
         if highlighter is None or not highlighter.enabled:
@@ -1409,9 +1668,7 @@ class NoteEditor(QTextEdit):
             self._awaiting_first_paint = False
             # Progressive preparation is a load policy. Later edits keep the
             # existing behavior of rebuilding just their changed row eagerly.
-            self._defer_tables = False
-            if self._table_pending:
-                self._table_prepare_timer.start(1)
+            self._defer_tables = True
             self.firstLoadPainted.emit()
 
     def paint_tables(self, painter, dirty):
@@ -1419,7 +1676,11 @@ class NoteEditor(QTextEdit):
         document = self.document()
         editing = self._table_edit_position
         left_margin = document.documentMargin()
+        first_visible = self.cursorForPosition(dirty.topLeft()).block().position()
+        last_visible = self.cursorForPosition(dirty.bottomRight()).block().position()
         for delimiter_position, alignment, rows in self.table_regions:
+            if not rows or rows[-1][0] < first_visible or rows[0][0] > last_visible:
+                continue
             delimiter = document.findBlock(delimiter_position)
             if editing == delimiter_position or not rows:
                 continue
@@ -1432,7 +1693,11 @@ class NoteEditor(QTextEdit):
             boundaries = [left]
             for width in widths:
                 boundaries.append(boundaries[-1] + width)
-            for row_index, (position, docs) in enumerate(rows):
+            positions = [row[0] for row in rows]
+            begin = max(0, bisect_right(positions, first_visible) - 1)
+            stop = min(len(rows), bisect_right(positions, last_visible) + 1)
+            for row_index in range(begin, stop):
+                position, docs = rows[row_index]
                 block = document.findBlock(position)
                 top = self.cursorRect(QTextCursor(block)).top()
                 if row_index + 1 < len(rows):
@@ -1651,7 +1916,12 @@ class NoteEditor(QTextEdit):
         panel_color = QColor(highlighter.theme['md_code_background'])
         base_color = self.palette().color(QPalette.ColorRole.Base)
         icon_color = highlighter.theme['secondary']
+        first = self.cursorForPosition(dirty.topLeft()).block().position()
+        last = self.cursorForPosition(dirty.bottomRight()).block()
+        limit = last.position() + last.length()
         for start, end in self.code_panels:
+            if end < first or start > limit:
+                continue
             panel = self.code_panel_rect(start, end)
             if not panel.intersects(QRectF(dirty)):
                 continue
@@ -1701,7 +1971,7 @@ class NoteEditor(QTextEdit):
         super().resizeEvent(event)
         self.update_page_margins()
         self.update_scroll_range()
-        self.schedule_code_panel_update(full=True)
+        self.schedule_code_panel_update()
 
     def update_page_margins(self):
         margins = self.viewportMargins()
@@ -1713,6 +1983,7 @@ class NoteEditor(QTextEdit):
 
     def set_paragraph_spacing(self, pixels: int):
         self.paragraph_spacing = pixels
+        self.document()._write_spacing = pixels
         cursor = self.textCursor()
         formatting_cursor = QTextCursor(self.document())
         formatting_cursor.select(QTextCursor.SelectionType.Document)
@@ -2101,6 +2372,22 @@ class DocumentPathPopup(QFrame):
 
 
 class MainWindow(QMainWindow):
+    @property
+    def highlighter(self):
+        return self.editor.highlighter
+
+    @highlighter.setter
+    def highlighter(self, value):
+        self.editor.highlighter = value
+
+    @property
+    def scratchpad_highlighter(self):
+        return self.scratchpad_editor.highlighter
+
+    @scratchpad_highlighter.setter
+    def scratchpad_highlighter(self, value):
+        self.scratchpad_editor.highlighter = value
+
     def __init__(self, initial_file: Path | None = None):
         super().__init__()
         self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint)
@@ -2122,15 +2409,23 @@ class MainWindow(QMainWindow):
         self.max_page_width = max(0, min(10000, self.settings.value("max_page_width", 950, type=int)))
         self.ribbon_auto_hide = self.settings.value("ribbon_auto_hide", False, type=bool)
         self._tabs = []
+        self._recent_sessions = OrderedDict()
         self._active_tab = -1
         self.current_file: Path | None = None
         self.newline = "\n"
         self.has_bom = False
         self.loading = False
         self._load_details_pending = False
+        self._heading_rows = None
         self._load_details_timer = QTimer(self)
         self._load_details_timer.setSingleShot(True)
         self._load_details_timer.timeout.connect(self.finish_load_details)
+        self._find_scan_timer = QTimer(self)
+        self._find_scan_timer.setSingleShot(True)
+        self._find_scan_timer.timeout.connect(self.continue_find_scan)
+        self._find_scan = None
+        self._find_document = None
+        self._visible_find_document = QTextDocument(self)
         self.setWindowTitle(APP_NAME)
         self.resize(1120, 760)
         self.setMinimumSize(640, 440)
@@ -2143,6 +2438,7 @@ class MainWindow(QMainWindow):
 
         self.editor = NoteEditor()
         self.editor.firstLoadPainted.connect(self.schedule_load_details)
+        self.editor.viewportChanged.connect(self.refresh_visible_find)
         self._scratch_raw = ''
         self._project_color_raw = ''
         self._scratch_original = ''
@@ -3336,7 +3632,7 @@ class MainWindow(QMainWindow):
             self.settings.setValue("heading_panel_width", self.heading_panel_expanded_width)
 
     def heading_panel_compact_width(self):
-        labels = [title[:3] or " " for _, _, title in self.headings]
+        labels = [title[:3] or " " for _, _, title in self.headings[:128]]
         text_width = max((self.heading_list.fontMetrics().horizontalAdvance(label)
                           for label in labels), default=0)
         margins = self.heading_panel.layout().contentsMargins()
@@ -3374,13 +3670,21 @@ class MainWindow(QMainWindow):
             self._resizing_heading_panel = False
 
     def reset_heading_cache(self):
+        self.cancel_find_scan()
+        self.find_matches = []
+        self.find_index = -1
         self._load_details_timer.stop()
         self._load_details_pending = False
+        self._heading_rows = None
         self._heading_cache_valid = False
         self._heading_blocks = []
         self._heading_edit = None
 
     def note_heading_edit(self, position, _removed, added):
+        if self._heading_rows is not None:
+            self._load_details_timer.stop()
+            self._load_details_pending = False
+            self._heading_rows = None
         if self.loading or self._heading_edit is not None:
             # Loading and batched edits can replace more than the last range.
             self._heading_cache_valid = False
@@ -3413,6 +3717,10 @@ class MainWindow(QMainWindow):
     def discover_headings(self, edit, full=False):
         if not self.highlighter.enabled:
             return [], []
+        if full and self.highlighter.heading_index is not None:
+            entries = self.highlighter.heading_index
+            return ([(block.position(), level, title) for block, level, title in entries],
+                    [block for block, _, _ in entries])
         document = self.editor.document()
         start, added = edit if edit is not None else (0, document.characterCount())
         block = document.firstBlock() if full else document.findBlock(start)
@@ -3467,6 +3775,18 @@ class MainWindow(QMainWindow):
         self.headings = headings
         self._heading_blocks = blocks
         if unchanged and not reset:
+            return
+
+        if len(headings) > 128 and (reset or full):
+            self.heading_list.clear()
+            self._heading_rows = deque(zip(blocks, headings))
+            self._load_details_pending = True
+            self.heading_button.setVisible(available)
+            self.update_heading_panel_visibility()
+            self.update_heading_panel_display()
+            self.menuBar().position_title()
+            if not self.editor._awaiting_first_paint:
+                self._load_details_timer.start(1)
             return
 
         scroll = self.heading_list.verticalScrollBar().value()
@@ -3528,10 +3848,12 @@ class MainWindow(QMainWindow):
         self.editor.setFocus()
 
     def center_editor_cursor(self):
-        self.editor.ensureCursorVisible()
-        offset = self.editor.cursorRect().center().y() - self.editor.viewport().rect().center().y()
-        scroll = self.editor.verticalScrollBar()
-        scroll.setValue(scroll.value() + offset)
+        for _ in range(2):
+            self.editor.ensureCursorVisible()
+            self.editor.highlight_visible_blocks()
+            offset = self.editor.cursorRect().center().y() - self.editor.viewport().rect().center().y()
+            scroll = self.editor.verticalScrollBar()
+            scroll.setValue(scroll.value() + offset)
 
     def insert_template(self):
         directory = self.project_tree_path / '.app' / 'templates'
@@ -4008,11 +4330,10 @@ class MainWindow(QMainWindow):
         self._scratch_original = scratch
         if (scratch or self.scratchpad_editor.document().characterCount() > 1
                 or self.scratchpad_editor.document().property("tabRetained")):
-            self.scratchpad_editor.setPlainText(scratch)
+            self.scratchpad_editor.setPlainText(scratch, defer_presentation=defer_presentation)
         self.scratchpad_editor.document().setModified(False)
         self.scratchpad_editor.document().clearUndoRedoStacks()
-        self.highlighter.enabled = markdown
-        self.editor.setPlainText(body, defer_presentation=defer_presentation)
+        self.editor.setPlainText(body, defer_presentation=defer_presentation, markdown=markdown)
         self._scratch_anchor = QTextCursor(self.editor.document())
         self._scratch_anchor.setPosition(len(body[:offset].encode('utf-16-le')) // 2)
         self._scratch_anchor.setKeepPositionOnInsert(True)
@@ -4064,19 +4385,65 @@ class MainWindow(QMainWindow):
         tab['editors'] = []
         for editor in (self.editor, self.scratchpad_editor):
             document = editor.document()
+            editor.retain_presentation()
             document.setProperty("tabRetained", True)
+            anchor = editor.cursorForPosition(QPoint(0, 0))
+            offset = editor.cursorRect(anchor).top()
             tab['editors'].append((document, editor.source_stats, QTextCursor(editor.textCursor()),
-                                   editor.verticalScrollBar().value(), editor.horizontalScrollBar().value()))
+                                   editor.verticalScrollBar().value(), editor.horizontalScrollBar().value(),
+                                   (anchor, offset)))
 
-    def activate_tab(self, index, *, focus_editor=True):
+    @staticmethod
+    def file_stamp(path):
+        stat = path.stat()
+        return stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino
+
+    def cache_current_session(self):
+        """Keep a bounded set of clean replacements; drafts stay in open tabs."""
+        if self.current_file is None or self.has_unsaved_changes():
+            return False
+        try:
+            stamp = self.file_stamp(self.current_file)
+        except OSError:
+            return False
+        # Only cache the disk version this session actually loaded or saved.
+        if stamp != self._tabs[self._active_tab].get('stamp'):
+            return False
+        self.stash_tab()
+        tab = self._tabs[self._active_tab]
+        session = {key: tab[key] for key in ('fields', 'editors', 'stamp')}
+        old = self._recent_sessions.pop(self.current_file, None)
+        if old:
+            self.release_session(old)
+        self._recent_sessions[self.current_file] = session
+        # Bound both entries and estimated source/presentation storage. Source
+        # length is a conservative weighting, not a claim about exact RSS.
+        def weight():
+            return sum(doc.characterCount() * 32 for item in self._recent_sessions.values()
+                       for doc, *_ in item['editors'])
+        while len(self._recent_sessions) > 8 or weight() > 32 * 1024 * 1024:
+            _, expired = self._recent_sessions.popitem(last=False)
+            self.release_session(expired)
+        return self.current_file in self._recent_sessions
+
+    def release_session(self, session):
+        for document, *_ in session['editors']:
+            if document in (self.editor.document(), self.scratchpad_editor.document()):
+                document.setProperty('tabRetained', False)
+            else:
+                dispose_editor_document(document)
+
+    def activate_tab(self, index, *, focus_editor=True, _restore=False):
         if index < 0 or index >= len(self._tabs):
             return
-        if index == self._active_tab:
+        if index == self._active_tab and not _restore:
             self.sync_project_tree_document()
             return
-        self.stash_tab()
+        if not _restore:
+            self.stash_tab()
         tab = self._tabs[index]
         self.document_path_popup.dismiss()
+        updates_enabled = self.updatesEnabled()
         self.setUpdatesEnabled(False)
         self.loading = True
         try:
@@ -4085,20 +4452,39 @@ class MainWindow(QMainWindow):
             self._active_tab = index
             for name, value in tab['fields'].items():
                 setattr(self, name, value)
-            self.highlighter.enabled = self.current_file is None or self.current_file.suffix.lower() != '.txt'
             for editor, state in zip((self.editor, self.scratchpad_editor), tab['editors']):
-                document, stats, cursor, vertical, horizontal = state
-                editor.restore_tab_document(document, stats)
+                document, stats, cursor, vertical, horizontal, *_ = state
+                editor.restore_tab_document(document, stats, defer_layout=True)
                 editor.setTextCursor(cursor)
-                editor.update_code_panels()
+                font_changed = document.defaultFont() != editor.font()
+                document.setDefaultFont(editor.font())
+                if getattr(document, '_write_spacing', None) != editor.paragraph_spacing:
+                    document._write_spacing = editor.paragraph_spacing
+                    document.markContentsDirty(0, document.characterCount())
+                if editor.highlighter.theme != self.theme:
+                    editor.highlighter.update_colors(self.theme)
+                elif (font_changed or editor.highlighter.markup_signature !=
+                      getattr(getattr(editor, 'markup_controller', None), '_rule_signature', None)):
+                    editor.highlighter.rehighlight()
+                editor.update_code_panels(full=False)
                 editor.verticalScrollBar().setValue(vertical)
                 editor.horizontalScrollBar().setValue(horizontal)
             self.tab_bar.blockSignals(True)
             self.tab_bar.setCurrentIndex(index)
             self.tab_bar.blockSignals(False)
-        finally:
+            # Restore outline geometry before allowing the retained layout to
+            # react to widths. A transient width from the previous note must
+            # not discard the destination's measured paragraph heights.
             self.loading = False
-            self.setUpdatesEnabled(True)
+            self.update_title()
+            self.update_status()
+            self.centralWidget().layout().activate()
+            QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+        finally:
+            for editor in (self.editor, self.scratchpad_editor):
+                editor.document()._write_layout.attaching = False
+            self.loading = False
+            self.setUpdatesEnabled(updates_enabled)
         self.update_title()
         self.update_status()
         self.sync_project_tree_document()
@@ -4111,6 +4497,14 @@ class MainWindow(QMainWindow):
             self.editor.setFocus()
         else:
             self.editor.dismiss_cursor()
+        for editor, state in zip((self.editor, self.scratchpad_editor), tab['editors']):
+            if len(state) > 5:
+                anchor, offset = state[5]
+                for _ in range(2):
+                    editor.update_scroll_range(editor.document().documentLayout().documentSize())
+                    bar = editor.verticalScrollBar()
+                    bar.setValue(bar.value() + editor.cursorRect(anchor).top() - offset)
+                    editor.highlight_visible_blocks()
 
     def close_tab(self, index=None, *, focus_editor=True, confirm=True):
         # QAction.triggered supplies a bool, while QTabBar supplies an index.
@@ -4132,7 +4526,7 @@ class MainWindow(QMainWindow):
         self.tab_bar.setCurrentIndex(self._active_tab)
         self.tab_bar.blockSignals(False)
         for document, *_ in removed['editors']:
-            document.deleteLater()
+            dispose_editor_document(document)
         self.update_title()
         return True
 
@@ -4176,25 +4570,54 @@ class MainWindow(QMainWindow):
                     return True
         elif reload and not self.confirm_discard():
             return False
+        cached = self._recent_sessions.pop(path, None)
+        if cached:
+            try:
+                valid = not reload and cached['stamp'] == self.file_stamp(path)
+            except OSError:
+                valid = False
+            if not valid:
+                self.release_session(cached)
+                cached = None
         try:
-            raw = path.read_bytes()
-            content = raw.decode("utf-8-sig")
+            read_stamp = cached['stamp'] if cached else self.file_stamp(path)
+            raw = b'' if cached else path.read_bytes()
+            content = '' if cached else raw.decode("utf-8-sig")
+            if not cached and read_stamp != self.file_stamp(path):
+                read_stamp = None
         except (OSError, UnicodeError) as exc:
+            if cached:
+                self._recent_sessions[path] = cached
             QMessageBox.critical(self, "Could not open file", f"{path}\n\n{exc}")
             return False
         if not reload:
             if replace_current:
                 if not self.confirm_discard():
+                    if cached:
+                        self._recent_sessions[path] = cached
                     return False
             elif self.current_file is not None or self.has_unsaved_changes():
                 self.stash_tab()
                 self.add_document_tab()
+        retained = self.cache_current_session() if replace_current and not reload else False
         if reload or replace_current or self._tabs[self._active_tab].get("editors"):
             # Reloading or replacing a tab releases its old documents.
             for editor in (self.editor, self.scratchpad_editor):
-                editor.document().setProperty("tabRetained", False)
+                editor.document().setProperty("tabRetained", retained)
             self._tabs[self._active_tab].pop("editors", None)
             self._tabs[self._active_tab].pop("fields", None)
+        if cached:
+            tab = self._tabs[self._active_tab]
+            tab.update(cached)
+            if _history_index is not None:
+                tab['history_index'] = _history_index
+            else:
+                history = tab.get('history', [])
+                index = tab.get('history_index', len(history) - 1)
+                tab['history'] = history[:index + 1] + [path]
+                tab['history_index'] = len(tab['history']) - 1
+            self.activate_tab(self._active_tab, focus_editor=focus_editor, _restore=True)
+            return True
         # Keep the previous frame visible until text, navigation, and layout
         # are ready together. Sidebar changes can otherwise repaint/reflow the
         # editor while the new document is still being prepared.
@@ -4211,12 +4634,16 @@ class MainWindow(QMainWindow):
                     self.editor.dismiss_cursor()
                 self.loading = True
                 try:
-                    self.load_document_source(content, markdown=path.suffix.lower() != '.txt')
+                    self.load_document_source(content, markdown=path.suffix.lower() != '.txt',
+                                              defer_presentation=True)
                 finally:
                     self.loading = False
                 self.current_file = path.resolve()
                 tab = self._tabs[self._active_tab]
                 tab["path"] = self.current_file
+                # Cache only the version read above, not a later disk version
+                # that another process may have written during presentation.
+                tab['stamp'] = read_stamp
                 if _history_index is not None:
                     tab['history_index'] = _history_index
                 elif not reload:
@@ -4258,8 +4685,26 @@ class MainWindow(QMainWindow):
     def schedule_load_details(self):
         if self._load_details_pending:
             self._load_details_timer.start(1)
+        if self._find_scan is not None:
+            self._find_scan_timer.start(1)
 
     def finish_load_details(self):
+        if self._heading_rows is not None:
+            deadline = perf_counter() + 0.003
+            while self._heading_rows and perf_counter() < deadline:
+                block, (_, level, title) = self._heading_rows.popleft()
+                item = QListWidgetItem()
+                item.setData(Qt.ItemDataRole.UserRole, block)
+                item.setText(('  ' * (level - 1) + (title or ' '))
+                             if self.heading_panel_state == 'full' else title[:3] or ' ')
+                item.setToolTip(title)
+                self.heading_list.addItem(item)
+            if self._heading_rows:
+                self._load_details_timer.start(1)
+                return
+            self._heading_rows = None
+            self._load_details_pending = False
+            return
         self._load_details_pending = False
         self.update_headings(reset=True)
         if self.search_controls():
@@ -4319,6 +4764,7 @@ class MainWindow(QMainWindow):
             return False
         self.editor.document().setModified(False)
         self._saved_text = self.document_source()
+        self._tabs[self._active_tab]['stamp'] = self.file_stamp(self.current_file)
         self.highlighter.enabled = self.current_file.suffix.lower() != ".txt"
         self.highlighter.rehighlight()
         self.editor.update_code_panels()
@@ -4382,6 +4828,7 @@ class MainWindow(QMainWindow):
         self.clear_search_highlights()
 
     def clear_search_highlights(self):
+        self.cancel_find_scan()
         self.find_matches = []
         self.find_index = -1
         self.editor._find_selections = []
@@ -4399,6 +4846,7 @@ class MainWindow(QMainWindow):
         return None
 
     def update_find_matches(self):
+        self.cancel_find_scan()
         self.find_matches = []
         controls = self.search_controls()
         query = controls[0].text() if controls else ""
@@ -4409,6 +4857,23 @@ class MainWindow(QMainWindow):
                 flags |= QTextDocument.FindFlag.FindCaseSensitively
             if controls[2].isChecked():
                 flags |= QTextDocument.FindFlag.FindWholeWords
+            key = (getattr(document, '_write_source_revision', 0), query, flags)
+            cached = getattr(document, '_write_find_cache', None)
+            if cached is not None and cached[0] == key:
+                self.find_matches = list(cached[1])
+                position = self.editor.textCursor().position()
+                self.find_index = max((i for i, (start, _) in enumerate(self.find_matches)
+                                       if start <= position), default=0) if self.find_matches else -1
+                self.refresh_find_selections()
+                return
+            if document.blockCount() > 300 or document.characterCount() > 32768:
+                self.find_index = -1
+                self._find_scan = (document, key[0], query, flags, QTextCursor())
+                # First visible highlights don't depend on the total count.
+                self.refresh_find_selections()
+                if not self.editor._awaiting_first_paint:
+                    self._find_scan_timer.start(1)
+                return
             cursor = document.find(query, 0, flags)
             while not cursor.isNull():
                 self.find_matches.append((cursor.selectionStart(), cursor.selectionEnd()))
@@ -4417,6 +4882,58 @@ class MainWindow(QMainWindow):
         self.find_index = max((i for i, (start, _) in enumerate(self.find_matches)
                                if start <= position), default=0) if self.find_matches else -1
         self.refresh_find_selections()
+
+    def cancel_find_scan(self):
+        self._find_scan_timer.stop()
+        self._find_scan = None
+        if self._find_document is not None:
+            self._find_document.deleteLater()
+            self._find_document = None
+
+    def ensure_find_document(self, document):
+        if self._find_document is None:
+            self._find_document = QTextDocument(self)
+            # QTextCursor searching asks a document's layout for geometry.
+            # Search an unstyled snapshot so counting offscreen matches cannot
+            # shape every paragraph in the live viewport layout. Raw text keeps
+            # NBSP, soft breaks and UTF-16 positions identical to the source.
+            self._find_document.setPlainText(document.toRawText())
+        return self._find_document
+
+    def continue_find_scan(self):
+        job = self._find_scan
+        if job is None:
+            return
+        document, revision, query, flags, cursor = job
+        if (document is not self.editor.document() or
+                getattr(document, '_write_source_revision', 0) != revision):
+            self.cancel_find_scan()
+            return
+        search_document = self.ensure_find_document(document)
+        if cursor.isNull():
+            cursor = QTextCursor(search_document)
+        deadline = perf_counter() + 0.003
+        while perf_counter() < deadline:
+            cursor = search_document.find(query, cursor, flags)
+            if cursor.isNull():
+                self.cancel_find_scan()
+                document._write_find_cache = ((revision, query, flags), tuple(self.find_matches))
+                position = self.editor.textCursor().position()
+                self.find_index = max((i for i, (start, _) in enumerate(self.find_matches)
+                                       if start <= position), default=0) if self.find_matches else -1
+                break
+            self.find_matches.append((cursor.selectionStart(), cursor.selectionEnd()))
+        else:
+            self._find_scan = (document, revision, query, flags, cursor)
+            self._find_scan_timer.start(1)
+        # The visible query is already highlighted. Publishing identical Qt
+        # selections every slice would repaint the page throughout the scan.
+        if self._find_scan is None:
+            self.refresh_find_selections()
+
+    def refresh_visible_find(self):
+        if self.search_controls():
+            self.refresh_find_selections()
 
     def update_find_position(self):
         if (self.loading or self._load_details_pending or not self.search_controls()
@@ -4431,17 +4948,38 @@ class MainWindow(QMainWindow):
 
     def refresh_find_selections(self):
         selections = []
-        for index, (start, end) in enumerate(self.find_matches):
+        document = self.editor.document()
+        first = self.editor.cursorForPosition(QPoint(0, 0)).block().position()
+        last = self.editor.cursorForPosition(self.editor.viewport().rect().bottomRight()).block()
+        end_visible = last.position() + last.length()
+        begin = max(0, bisect_left(self.find_matches, (first,)) - 1)
+        stop = bisect_right(self.find_matches, (end_visible, document.characterCount()))
+        matches = [(index, *self.find_matches[index]) for index in range(begin, stop)]
+        if self._find_scan is not None:
+            _, _, query, flags, _ = self._find_scan
+            snippet = QTextCursor(document)
+            snippet.setPosition(first)
+            snippet.setPosition(min(end_visible, document.characterCount() - 1),
+                                QTextCursor.MoveMode.KeepAnchor)
+            self._visible_find_document.setPlainText(snippet.selectedText())
+            cursor = self._visible_find_document.find(query, 0, flags)
+            matches = []
+            while not cursor.isNull():
+                matches.append((-1, first + cursor.selectionStart(), first + cursor.selectionEnd()))
+                cursor = self._visible_find_document.find(query, cursor, flags)
+        for index, start, end in matches:
+            current = (index == self.find_index if self._find_scan is None else
+                       start == self.editor.textCursor().position())
             selection = QTextEdit.ExtraSelection()
             selection.cursor = QTextCursor(self.editor.document())
             selection.cursor.setPosition(start)
             selection.cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
             color = QColor(self.theme['search_current'])
-            if index != self.find_index:
+            if not current:
                 color.setAlpha(100)
             style = QTextCharFormat()
             style.setBackground(color)
-            if index == self.find_index:
+            if current:
                 style.setForeground(QColor(self.theme['search_text']))
             selection.format = style
             selections.append(selection)
@@ -4450,13 +4988,30 @@ class MainWindow(QMainWindow):
         total = len(self.find_matches)
         controls = self.search_controls()
         if controls:
-            controls[3].setText(f"{self.find_index + 1} of {total}" if total else "0 matches")
-            controls[4].setEnabled(bool(total))
-            controls[5].setEnabled(bool(total))
-        self.replace_next_button.setEnabled(bool(total))
-        self.replace_all_button.setEnabled(bool(total))
+            controls[3].setText('Searching…' if self._find_scan is not None else
+                                f"{self.find_index + 1} of {total}" if total else "0 matches")
+            controls[4].setEnabled(bool(total) or self._find_scan is not None)
+            controls[5].setEnabled(bool(total) or self._find_scan is not None)
+        self.replace_next_button.setEnabled(bool(total) and self._find_scan is None)
+        self.replace_all_button.setEnabled(bool(total) and self._find_scan is None)
 
     def move_find_match(self, direction):
+        if self._find_scan is not None:
+            document, _, query, flags, _ = self._find_scan
+            position = self.editor.textCursor().position()
+            if direction < 0:
+                flags |= QTextDocument.FindFlag.FindBackward
+            search_document = self.ensure_find_document(document)
+            cursor = search_document.find(query, max(0, position + (1 if direction > 0 else 0)), flags)
+            if cursor.isNull():
+                cursor = search_document.find(query, document.characterCount() - 1 if direction < 0 else 0, flags)
+            if not cursor.isNull():
+                target = QTextCursor(document)
+                target.setPosition(cursor.selectionStart())
+                self.editor.setTextCursor(target)
+                self.editor.ensureCursorVisible()
+                self.refresh_find_selections()
+            return
         if not self.find_matches:
             return
         self.find_index = (self.find_index + direction) % len(self.find_matches)
@@ -4468,7 +5023,7 @@ class MainWindow(QMainWindow):
         self.refresh_find_selections()
 
     def replace_current_match(self):
-        if not self.replace_footer.isVisible() or not self.find_matches:
+        if self._find_scan is not None or not self.replace_footer.isVisible() or not self.find_matches:
             return
         start, end = self.find_matches[self.find_index]
         replacement = self.replace_input.text()
@@ -4489,7 +5044,7 @@ class MainWindow(QMainWindow):
             self.refresh_find_selections()
 
     def replace_all_matches(self):
-        if not self.replace_footer.isVisible() or not self.find_matches:
+        if self._find_scan is not None or not self.replace_footer.isVisible() or not self.find_matches:
             return
         replacement = self.replace_input.text()
         cursor = QTextCursor(self.editor.document())

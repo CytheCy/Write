@@ -219,22 +219,49 @@ File switching has a separate benchmark with the project tree open:
 QT_QPA_PLATFORM=offscreen python3 tests/benchmark_file_switching.py --output /tmp/write-switching.json
 ```
 
-It activates real temporary files through the tree handler and records the
-handler time, first completed editor paint, and completion of deferred loading
-work. Each result is the median of five samples after a warmup. Cases cover
+It uses real temporary files and records the handler time, first completed
+editor paint, and completion of deferred loading work. It separates an uncached
+tree replacement, a cached replacement, a retained-tab switch, and history
+navigation. Uncached means no retained document; the operating system may still
+cache the file's bytes. Each result is the median of five samples after a warmup. Cases cover
 100, 500, and 5,000 prose paragraphs, a 120-row table, mixed headings and code,
 and a 5,000-paragraph document with Find open. Spelling is disabled to isolate
 loading. `--root /path/to/checkout` runs the same fixtures against another
 version. Run comparisons without competing tests or benchmarks. Results are
-recorded in `artifacts/file-switching-performance.json`.
+recorded in `artifacts/viewport-loading-performance.json`; the earlier report in
+`artifacts/file-switching-performance.json` used a harness that mixed first opens
+and retained-tab switches and is retained as historical evidence.
 
-Opening a file prepares its paragraph spacing before attaching the document,
-highlights it once, and reuses that pass's heading and panel information. Table
-cells prepare on demand for visible rows, then in short background batches;
-column widths settle to their exact measurements when preparation finishes.
-For notes over 300 paragraphs, heading rows and search matches populate after
-the first editor paint. Switching again cancels the previous note's pending
-presentation work.
+The editor keeps the full source in a QTextDocument, indexes Markdown block
+context, and formats only the visible paragraphs plus a surrounding buffer.
+Short notes (at most 128 paragraphs and 32,768 characters) use Qt's native layout
+to avoid Python geometry-call overhead. For larger notes,
+`viewport_layout.py` uses Qt's QTextLayout for shaping, wrapping, selection, and
+caret drawing. A height index estimates unvisited paragraphs and measures them
+on demand, rather than asking Qt's rich-text layout to measure the entire note.
+The visible source position is anchored while nearby measurements change.
+
+Each retained document owns its highlighter and presentation caches. Clean
+files replaced through the tree can also be reused from a cache limited to
+eight sessions and a 32 MiB source/presentation weighting (not an exact RSS
+limit). Disk timestamps, size, and inode changes invalidate these cached
+sessions. Unsaved discarded drafts are not cached. Open drafts retain their
+own undo history, source baseline, encoding, scratchpad, and selection.
+
+Table cell documents prepare only for visible rows. Column widths use a bounded
+sample and stay fixed while additional rows appear; later offscreen cells do
+not shift the table. Search decorations likewise cover the viewport instead
+of allocating cursors for every match. For notes over 300 paragraphs or 32,768 characters, search
+totals populate in cancellable batches, with complete results required for
+Replace All. Counting scans an unstyled raw-text snapshot so Qt's search does
+not request geometry for every offscreen match. Outlines with more than 128 headings populate their rows after
+the first paint, using the indexed headings to establish sidebar geometry
+beforehand. Switching files or editing cancels stale work.
+
+Reading, decoding, and initial source/block indexing still process the complete
+file. A single very long paragraph or unusually large table cell can also need
+more shaping work than an ordinary viewport. These costs are distinct from
+offscreen rendering; offscreen benchmarks do not establish desktop latency.
 
 Word totals and saved-source differences are maintained per paragraph, so
 ordinary edits only inspect the changed paragraphs. Adding or deleting newlines

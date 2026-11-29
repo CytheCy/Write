@@ -82,6 +82,9 @@ class ProjectColorTests(unittest.TestCase):
         index = w.project_model.index(str(path))
         w.project_tree.scrollTo(index)
         self.app.processEvents()
+        # QFileSystemModel can sort its rows while the panel opens. Refresh
+        # the transient QModelIndex before converting it to a viewport point.
+        index = w.project_model.index(str(path))
         w.show_project_context_menu(w.project_tree.visualRect(index).center())
         actions = w._project_context_menu.actions()
         self.assertFalse(actions[0].isEnabled())
@@ -226,7 +229,8 @@ class ProjectColorTests(unittest.TestCase):
                        '<!-- write-project-color: invalid -->\nBody'):
             self.assertEqual(split_project_color(source), (source, ''))
         index = w.project_model.index(str(self.root))
-        w.show_project_color_popup(w.project_tree.visualRect(index).center())
+        # The root itself has no displayed row; its visualRect is invalid.
+        w.show_project_color_popup(w.project_tree.visualRect(index).center(), path=self.root)
         self.assertIsNone(getattr(w, '_project_color_popup', None))
 
 

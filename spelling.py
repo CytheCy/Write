@@ -71,7 +71,6 @@ class Spelling(QObject):
         super().__init__(editor)
         self.editor = editor
         self.settings = settings
-        self.highlighter = highlighter
         self.dictionary = SpellChecker(language='en', distance=1)
         self.personal = set(settings.value('spelling_words', [], type=list))
         self.ignored = set()
@@ -95,6 +94,10 @@ class Spelling(QObject):
         self.batch_timer.timeout.connect(self.process_batch)
         editor.sourceEdited.connect(self.schedule)
         editor.documentAboutToChange.connect(self.reset_document_state)
+
+    @property
+    def highlighter(self):
+        return self.editor.highlighter
 
     @staticmethod
     def normalize(word):

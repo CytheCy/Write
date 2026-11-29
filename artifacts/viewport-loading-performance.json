@@ -1,0 +1,2974 @@
+{
+  "date": "2026-11-29T02:11:02.175142+00:00",
+  "baseline_commit": "465ae0e0faf2ed4ffe0b77ebf0aab1e1ca695376",
+  "environment": {
+    "platform": "Linux-7.3.4-200.fc44.x86_64-x86_64-with-glibc2.43",
+    "python": "3.14.10",
+    "pyside6": "6.10.2",
+    "qt_platform": "offscreen"
+  },
+  "method": "Same machine and final harness, three independent process runs per version, five samples after warmup per fixture/scenario. All performance processes ran sequentially without competing tests or benchmarks. Reported values are medians of the three process medians; p95 fields use the median of per-process nearest-rank p95 values from five samples. Real temporary files, project tree visible, spelling disabled. Uncached removes retained sessions but does not flush the operating-system file cache. Settled time includes pending heading/search jobs and drained events, not spelling or preparation of unvisited table cells. Desktop input/compositor latency is not measured.",
+  "scenarios": {
+    "uncached": "Tree activation without a retained document.",
+    "replace": "Repeated tree replacements; session cache used when available.",
+    "retained_tab": "Switch to an explicitly open tab.",
+    "history": "Return through the active tab history."
+  },
+  "after_source_sha256": {
+    "main.py": "80ed51971b0c9ac9bc8690dab64bdf6c75388014849960666ea4a69ff4392c5b",
+    "viewport_layout.py": "acd672093ba3b9eb659b2674b607a1e670de27a00cd438194b7252d61fbb95f3",
+    "spelling.py": "e09961c461a9481eadb5bdc6c0161d1aa0ce482bf43c4032cba1404ee232dc4c",
+    "tests/benchmark_file_switching.py": "dbb1e87ef1f25889bc5018a1192527fe080abdb006005ac86d99cff9801797d2"
+  },
+  "before_ms": {
+    "prose_100": {
+      "uncached": {
+        "handler_ms": 10.325,
+        "first_paint_ms": 15.467,
+        "settled_ms": 29.046,
+        "first_paint_p95_ms": 16.103
+      },
+      "replace": {
+        "handler_ms": 10.866,
+        "first_paint_ms": 16.815,
+        "settled_ms": 30.109,
+        "first_paint_p95_ms": 17.398
+      },
+      "retained_tab": {
+        "handler_ms": 10.731,
+        "first_paint_ms": 15.956,
+        "settled_ms": 22.165,
+        "first_paint_p95_ms": 17.654
+      },
+      "history": {
+        "handler_ms": 10.659,
+        "first_paint_ms": 15.808,
+        "settled_ms": 28.247,
+        "first_paint_p95_ms": 17.327
+      }
+    },
+    "prose_500": {
+      "uncached": {
+        "handler_ms": 30.737,
+        "first_paint_ms": 36.5,
+        "settled_ms": 49.632,
+        "first_paint_p95_ms": 37.078
+      },
+      "replace": {
+        "handler_ms": 30.577,
+        "first_paint_ms": 36.105,
+        "settled_ms": 50.994,
+        "first_paint_p95_ms": 40.5
+      },
+      "retained_tab": {
+        "handler_ms": 26.654,
+        "first_paint_ms": 33.02,
+        "settled_ms": 38.491,
+        "first_paint_p95_ms": 35.974
+      },
+      "history": {
+        "handler_ms": 29.583,
+        "first_paint_ms": 35.202,
+        "settled_ms": 48.267,
+        "first_paint_p95_ms": 38.982
+      }
+    },
+    "prose_5000": {
+      "uncached": {
+        "handler_ms": 220.213,
+        "first_paint_ms": 226.765,
+        "settled_ms": 241.958,
+        "first_paint_p95_ms": 237.026
+      },
+      "replace": {
+        "handler_ms": 221.594,
+        "first_paint_ms": 228.124,
+        "settled_ms": 242.819,
+        "first_paint_p95_ms": 230.646
+      },
+      "retained_tab": {
+        "handler_ms": 195.915,
+        "first_paint_ms": 203.531,
+        "settled_ms": 208.432,
+        "first_paint_p95_ms": 205.541
+      },
+      "history": {
+        "handler_ms": 224.741,
+        "first_paint_ms": 231.612,
+        "settled_ms": 248.027,
+        "first_paint_p95_ms": 237.826
+      }
+    },
+    "table_120": {
+      "uncached": {
+        "handler_ms": 134.795,
+        "first_paint_ms": 149.575,
+        "settled_ms": 169.169,
+        "first_paint_p95_ms": 152.135
+      },
+      "replace": {
+        "handler_ms": 134.21,
+        "first_paint_ms": 148.798,
+        "settled_ms": 168.574,
+        "first_paint_p95_ms": 153.069
+      },
+      "retained_tab": {
+        "handler_ms": 140.371,
+        "first_paint_ms": 154.866,
+        "settled_ms": 159.805,
+        "first_paint_p95_ms": 159.211
+      },
+      "history": {
+        "handler_ms": 140.71,
+        "first_paint_ms": 153.903,
+        "settled_ms": 172.791,
+        "first_paint_p95_ms": 158.009
+      }
+    },
+    "mixed_500": {
+      "uncached": {
+        "handler_ms": 63.556,
+        "first_paint_ms": 74.598,
+        "settled_ms": 93.195,
+        "first_paint_p95_ms": 100.109
+      },
+      "replace": {
+        "handler_ms": 62.432,
+        "first_paint_ms": 73.286,
+        "settled_ms": 91.843,
+        "first_paint_p95_ms": 77.222
+      },
+      "retained_tab": {
+        "handler_ms": 72.71,
+        "first_paint_ms": 97.708,
+        "settled_ms": 121.829,
+        "first_paint_p95_ms": 100.576
+      },
+      "history": {
+        "handler_ms": 61.242,
+        "first_paint_ms": 72.336,
+        "settled_ms": 90.79,
+        "first_paint_p95_ms": 76.418
+      }
+    },
+    "find_5000": {
+      "uncached": {
+        "handler_ms": 426.201,
+        "first_paint_ms": 434.862,
+        "settled_ms": 454.925,
+        "first_paint_p95_ms": 493.296
+      },
+      "replace": {
+        "handler_ms": 441.949,
+        "first_paint_ms": 449.974,
+        "settled_ms": 469.271,
+        "first_paint_p95_ms": 454.226
+      },
+      "retained_tab": {
+        "handler_ms": 389.504,
+        "first_paint_ms": 398.857,
+        "settled_ms": 404.963,
+        "first_paint_p95_ms": 413.847
+      },
+      "history": {
+        "handler_ms": 425.34,
+        "first_paint_ms": 433.788,
+        "settled_ms": 454.196,
+        "first_paint_p95_ms": 462.297
+      }
+    }
+  },
+  "after_ms": {
+    "prose_100": {
+      "uncached": {
+        "handler_ms": 11.906,
+        "first_paint_ms": 17.283,
+        "settled_ms": 30.59,
+        "first_paint_p95_ms": 18.932
+      },
+      "replace": {
+        "handler_ms": 11.172,
+        "first_paint_ms": 16.311,
+        "settled_ms": 22.314,
+        "first_paint_p95_ms": 18.475
+      },
+      "retained_tab": {
+        "handler_ms": 11.449,
+        "first_paint_ms": 17.16,
+        "settled_ms": 29.699,
+        "first_paint_p95_ms": 18.101
+      },
+      "history": {
+        "handler_ms": 10.974,
+        "first_paint_ms": 16.124,
+        "settled_ms": 22.2,
+        "first_paint_p95_ms": 17.338
+      }
+    },
+    "prose_500": {
+      "uncached": {
+        "handler_ms": 19.747,
+        "first_paint_ms": 28.148,
+        "settled_ms": 44.45,
+        "first_paint_p95_ms": 29.207
+      },
+      "replace": {
+        "handler_ms": 4.57,
+        "first_paint_ms": 11.558,
+        "settled_ms": 17.531,
+        "first_paint_p95_ms": 12.601
+      },
+      "retained_tab": {
+        "handler_ms": 4.625,
+        "first_paint_ms": 12.191,
+        "settled_ms": 26.763,
+        "first_paint_p95_ms": 13.386
+      },
+      "history": {
+        "handler_ms": 4.289,
+        "first_paint_ms": 12.211,
+        "settled_ms": 18.226,
+        "first_paint_p95_ms": 12.567
+      }
+    },
+    "prose_5000": {
+      "uncached": {
+        "handler_ms": 47.041,
+        "first_paint_ms": 54.708,
+        "settled_ms": 71.9,
+        "first_paint_p95_ms": 59.185
+      },
+      "replace": {
+        "handler_ms": 4.383,
+        "first_paint_ms": 11.723,
+        "settled_ms": 17.335,
+        "first_paint_p95_ms": 12.341
+      },
+      "retained_tab": {
+        "handler_ms": 4.774,
+        "first_paint_ms": 12.537,
+        "settled_ms": 26.764,
+        "first_paint_p95_ms": 13.518
+      },
+      "history": {
+        "handler_ms": 4.612,
+        "first_paint_ms": 12.209,
+        "settled_ms": 18.451,
+        "first_paint_p95_ms": 12.761
+      }
+    },
+    "table_120": {
+      "uncached": {
+        "handler_ms": 31.924,
+        "first_paint_ms": 65.048,
+        "settled_ms": 83.473,
+        "first_paint_p95_ms": 68.015
+      },
+      "replace": {
+        "handler_ms": 12.326,
+        "first_paint_ms": 22.208,
+        "settled_ms": 28.197,
+        "first_paint_p95_ms": 25.041
+      },
+      "retained_tab": {
+        "handler_ms": 12.388,
+        "first_paint_ms": 21.864,
+        "settled_ms": 39.371,
+        "first_paint_p95_ms": 23.383
+      },
+      "history": {
+        "handler_ms": 12.052,
+        "first_paint_ms": 22.511,
+        "settled_ms": 28.889,
+        "first_paint_p95_ms": 23.353
+      }
+    },
+    "mixed_500": {
+      "uncached": {
+        "handler_ms": 38.693,
+        "first_paint_ms": 51.458,
+        "settled_ms": 71.882,
+        "first_paint_p95_ms": 58.921
+      },
+      "replace": {
+        "handler_ms": 11.713,
+        "first_paint_ms": 26.493,
+        "settled_ms": 32.84,
+        "first_paint_p95_ms": 27.613
+      },
+      "retained_tab": {
+        "handler_ms": 11.878,
+        "first_paint_ms": 25.939,
+        "settled_ms": 43.023,
+        "first_paint_p95_ms": 26.789
+      },
+      "history": {
+        "handler_ms": 12.249,
+        "first_paint_ms": 26.05,
+        "settled_ms": 32.479,
+        "first_paint_p95_ms": 26.501
+      }
+    },
+    "find_5000": {
+      "uncached": {
+        "handler_ms": 52.147,
+        "first_paint_ms": 61.821,
+        "settled_ms": 151.281,
+        "first_paint_p95_ms": 66.166
+      },
+      "replace": {
+        "handler_ms": 7.07,
+        "first_paint_ms": 16.268,
+        "settled_ms": 23.145,
+        "first_paint_p95_ms": 16.69
+      },
+      "retained_tab": {
+        "handler_ms": 7.742,
+        "first_paint_ms": 17.075,
+        "settled_ms": 35.306,
+        "first_paint_p95_ms": 20.721
+      },
+      "history": {
+        "handler_ms": 7.471,
+        "first_paint_ms": 16.924,
+        "settled_ms": 24.159,
+        "first_paint_p95_ms": 18.345
+      }
+    }
+  },
+  "comparison": {
+    "prose_100": {
+      "uncached": {
+        "first_paint_speedup": 0.895,
+        "first_paint_reduction_percent": -11.74
+      },
+      "replace": {
+        "first_paint_speedup": 1.031,
+        "first_paint_reduction_percent": 3.0
+      },
+      "retained_tab": {
+        "first_paint_speedup": 0.93,
+        "first_paint_reduction_percent": -7.55
+      },
+      "history": {
+        "first_paint_speedup": 0.98,
+        "first_paint_reduction_percent": -2.0
+      }
+    },
+    "prose_500": {
+      "uncached": {
+        "first_paint_speedup": 1.297,
+        "first_paint_reduction_percent": 22.88
+      },
+      "replace": {
+        "first_paint_speedup": 3.124,
+        "first_paint_reduction_percent": 67.99
+      },
+      "retained_tab": {
+        "first_paint_speedup": 2.709,
+        "first_paint_reduction_percent": 63.08
+      },
+      "history": {
+        "first_paint_speedup": 2.883,
+        "first_paint_reduction_percent": 65.31
+      }
+    },
+    "prose_5000": {
+      "uncached": {
+        "first_paint_speedup": 4.145,
+        "first_paint_reduction_percent": 75.87
+      },
+      "replace": {
+        "first_paint_speedup": 19.46,
+        "first_paint_reduction_percent": 94.86
+      },
+      "retained_tab": {
+        "first_paint_speedup": 16.234,
+        "first_paint_reduction_percent": 93.84
+      },
+      "history": {
+        "first_paint_speedup": 18.971,
+        "first_paint_reduction_percent": 94.73
+      }
+    },
+    "table_120": {
+      "uncached": {
+        "first_paint_speedup": 2.299,
+        "first_paint_reduction_percent": 56.51
+      },
+      "replace": {
+        "first_paint_speedup": 6.7,
+        "first_paint_reduction_percent": 85.08
+      },
+      "retained_tab": {
+        "first_paint_speedup": 7.083,
+        "first_paint_reduction_percent": 85.88
+      },
+      "history": {
+        "first_paint_speedup": 6.837,
+        "first_paint_reduction_percent": 85.37
+      }
+    },
+    "mixed_500": {
+      "uncached": {
+        "first_paint_speedup": 1.45,
+        "first_paint_reduction_percent": 31.02
+      },
+      "replace": {
+        "first_paint_speedup": 2.766,
+        "first_paint_reduction_percent": 63.85
+      },
+      "retained_tab": {
+        "first_paint_speedup": 3.767,
+        "first_paint_reduction_percent": 73.45
+      },
+      "history": {
+        "first_paint_speedup": 2.777,
+        "first_paint_reduction_percent": 63.99
+      }
+    },
+    "find_5000": {
+      "uncached": {
+        "first_paint_speedup": 7.034,
+        "first_paint_reduction_percent": 85.78
+      },
+      "replace": {
+        "first_paint_speedup": 27.66,
+        "first_paint_reduction_percent": 96.38
+      },
+      "retained_tab": {
+        "first_paint_speedup": 23.359,
+        "first_paint_reduction_percent": 95.72
+      },
+      "history": {
+        "first_paint_speedup": 25.632,
+        "first_paint_reduction_percent": 96.1
+      }
+    }
+  },
+  "process_runs_ms": {
+    "before": [
+      {
+        "prose_100": {
+          "uncached": {
+            "handler_ms": 10.325,
+            "first_paint_ms": 15.432,
+            "settled_ms": 29.39,
+            "first_paint_p95_ms": 16.103
+          },
+          "replace": {
+            "handler_ms": 11.138,
+            "first_paint_ms": 16.188,
+            "settled_ms": 30.722,
+            "first_paint_p95_ms": 17.398
+          },
+          "retained_tab": {
+            "handler_ms": 10.141,
+            "first_paint_ms": 15.956,
+            "settled_ms": 21.201,
+            "first_paint_p95_ms": 17.264
+          },
+          "history": {
+            "handler_ms": 10.659,
+            "first_paint_ms": 15.562,
+            "settled_ms": 28.098,
+            "first_paint_p95_ms": 16.416
+          }
+        },
+        "prose_500": {
+          "uncached": {
+            "handler_ms": 27.838,
+            "first_paint_ms": 32.903,
+            "settled_ms": 46.127,
+            "first_paint_p95_ms": 33.933
+          },
+          "replace": {
+            "handler_ms": 28.243,
+            "first_paint_ms": 32.759,
+            "settled_ms": 45.333,
+            "first_paint_p95_ms": 36.004
+          },
+          "retained_tab": {
+            "handler_ms": 25.831,
+            "first_paint_ms": 31.664,
+            "settled_ms": 36.776,
+            "first_paint_p95_ms": 32.735
+          },
+          "history": {
+            "handler_ms": 27.784,
+            "first_paint_ms": 33.271,
+            "settled_ms": 45.786,
+            "first_paint_p95_ms": 35.113
+          }
+        },
+        "prose_5000": {
+          "uncached": {
+            "handler_ms": 219.606,
+            "first_paint_ms": 225.928,
+            "settled_ms": 240.94,
+            "first_paint_p95_ms": 227.717
+          },
+          "replace": {
+            "handler_ms": 217.277,
+            "first_paint_ms": 223.303,
+            "settled_ms": 237.831,
+            "first_paint_p95_ms": 228.759
+          },
+          "retained_tab": {
+            "handler_ms": 194.504,
+            "first_paint_ms": 201.396,
+            "settled_ms": 206.479,
+            "first_paint_p95_ms": 202.277
+          },
+          "history": {
+            "handler_ms": 221.088,
+            "first_paint_ms": 228.425,
+            "settled_ms": 244.44,
+            "first_paint_p95_ms": 276.95
+          }
+        },
+        "table_120": {
+          "uncached": {
+            "handler_ms": 134.008,
+            "first_paint_ms": 146.677,
+            "settled_ms": 164.304,
+            "first_paint_p95_ms": 149.166
+          },
+          "replace": {
+            "handler_ms": 134.21,
+            "first_paint_ms": 147.245,
+            "settled_ms": 165.175,
+            "first_paint_p95_ms": 147.936
+          },
+          "retained_tab": {
+            "handler_ms": 135.516,
+            "first_paint_ms": 150.602,
+            "settled_ms": 155.186,
+            "first_paint_p95_ms": 151.25
+          },
+          "history": {
+            "handler_ms": 132.469,
+            "first_paint_ms": 146.259,
+            "settled_ms": 165.559,
+            "first_paint_p95_ms": 147.03
+          }
+        },
+        "mixed_500": {
+          "uncached": {
+            "handler_ms": 57.006,
+            "first_paint_ms": 66.346,
+            "settled_ms": 84.582,
+            "first_paint_p95_ms": 87.185
+          },
+          "replace": {
+            "handler_ms": 55.447,
+            "first_paint_ms": 66.7,
+            "settled_ms": 85.231,
+            "first_paint_p95_ms": 67.56
+          },
+          "retained_tab": {
+            "handler_ms": 64.612,
+            "first_paint_ms": 86.271,
+            "settled_ms": 107.879,
+            "first_paint_p95_ms": 89.725
+          },
+          "history": {
+            "handler_ms": 56.047,
+            "first_paint_ms": 65.75,
+            "settled_ms": 84.126,
+            "first_paint_p95_ms": 69.352
+          }
+        },
+        "find_5000": {
+          "uncached": {
+            "handler_ms": 409.69,
+            "first_paint_ms": 417.563,
+            "settled_ms": 437.476,
+            "first_paint_p95_ms": 493.296
+          },
+          "replace": {
+            "handler_ms": 403.359,
+            "first_paint_ms": 412.648,
+            "settled_ms": 432.422,
+            "first_paint_p95_ms": 436.625
+          },
+          "retained_tab": {
+            "handler_ms": 389.356,
+            "first_paint_ms": 398.33,
+            "settled_ms": 404.495,
+            "first_paint_p95_ms": 494.16
+          },
+          "history": {
+            "handler_ms": 407.913,
+            "first_paint_ms": 416.395,
+            "settled_ms": 437.783,
+            "first_paint_p95_ms": 479.796
+          }
+        }
+      },
+      {
+        "prose_100": {
+          "uncached": {
+            "handler_ms": 10.517,
+            "first_paint_ms": 16.068,
+            "settled_ms": 29.046,
+            "first_paint_p95_ms": 16.994
+          },
+          "replace": {
+            "handler_ms": 10.866,
+            "first_paint_ms": 16.996,
+            "settled_ms": 30.109,
+            "first_paint_p95_ms": 23.648
+          },
+          "retained_tab": {
+            "handler_ms": 11.552,
+            "first_paint_ms": 16.898,
+            "settled_ms": 22.165,
+            "first_paint_p95_ms": 17.787
+          },
+          "history": {
+            "handler_ms": 11.751,
+            "first_paint_ms": 17.698,
+            "settled_ms": 32.855,
+            "first_paint_p95_ms": 17.941
+          }
+        },
+        "prose_500": {
+          "uncached": {
+            "handler_ms": 31.576,
+            "first_paint_ms": 37.895,
+            "settled_ms": 51.5,
+            "first_paint_p95_ms": 44.891
+          },
+          "replace": {
+            "handler_ms": 30.577,
+            "first_paint_ms": 36.105,
+            "settled_ms": 52.225,
+            "first_paint_p95_ms": 41.085
+          },
+          "retained_tab": {
+            "handler_ms": 31.987,
+            "first_paint_ms": 37.686,
+            "settled_ms": 43.734,
+            "first_paint_p95_ms": 54.315
+          },
+          "history": {
+            "handler_ms": 29.583,
+            "first_paint_ms": 35.202,
+            "settled_ms": 48.267,
+            "first_paint_p95_ms": 38.982
+          }
+        },
+        "prose_5000": {
+          "uncached": {
+            "handler_ms": 226.964,
+            "first_paint_ms": 233.408,
+            "settled_ms": 248.913,
+            "first_paint_p95_ms": 249.96
+          },
+          "replace": {
+            "handler_ms": 221.594,
+            "first_paint_ms": 228.124,
+            "settled_ms": 242.819,
+            "first_paint_p95_ms": 230.646
+          },
+          "retained_tab": {
+            "handler_ms": 195.915,
+            "first_paint_ms": 203.531,
+            "settled_ms": 208.432,
+            "first_paint_p95_ms": 205.541
+          },
+          "history": {
+            "handler_ms": 226.923,
+            "first_paint_ms": 233.381,
+            "settled_ms": 248.027,
+            "first_paint_p95_ms": 236.956
+          }
+        },
+        "table_120": {
+          "uncached": {
+            "handler_ms": 134.795,
+            "first_paint_ms": 149.575,
+            "settled_ms": 169.169,
+            "first_paint_p95_ms": 152.135
+          },
+          "replace": {
+            "handler_ms": 134.125,
+            "first_paint_ms": 148.798,
+            "settled_ms": 169.102,
+            "first_paint_p95_ms": 157.18
+          },
+          "retained_tab": {
+            "handler_ms": 143.251,
+            "first_paint_ms": 158.863,
+            "settled_ms": 164.21,
+            "first_paint_p95_ms": 169.344
+          },
+          "history": {
+            "handler_ms": 144.704,
+            "first_paint_ms": 159.692,
+            "settled_ms": 187.065,
+            "first_paint_p95_ms": 173.371
+          }
+        },
+        "mixed_500": {
+          "uncached": {
+            "handler_ms": 63.556,
+            "first_paint_ms": 74.598,
+            "settled_ms": 93.195,
+            "first_paint_p95_ms": 100.109
+          },
+          "replace": {
+            "handler_ms": 63.106,
+            "first_paint_ms": 74.005,
+            "settled_ms": 91.979,
+            "first_paint_p95_ms": 78.594
+          },
+          "retained_tab": {
+            "handler_ms": 72.969,
+            "first_paint_ms": 97.708,
+            "settled_ms": 121.829,
+            "first_paint_p95_ms": 100.576
+          },
+          "history": {
+            "handler_ms": 63.633,
+            "first_paint_ms": 74.266,
+            "settled_ms": 94.641,
+            "first_paint_p95_ms": 76.418
+          }
+        },
+        "find_5000": {
+          "uncached": {
+            "handler_ms": 426.201,
+            "first_paint_ms": 435.366,
+            "settled_ms": 457.787,
+            "first_paint_p95_ms": 469.974
+          },
+          "replace": {
+            "handler_ms": 441.949,
+            "first_paint_ms": 449.974,
+            "settled_ms": 469.271,
+            "first_paint_p95_ms": 461.163
+          },
+          "retained_tab": {
+            "handler_ms": 389.504,
+            "first_paint_ms": 398.857,
+            "settled_ms": 404.963,
+            "first_paint_p95_ms": 413.847
+          },
+          "history": {
+            "handler_ms": 425.34,
+            "first_paint_ms": 433.788,
+            "settled_ms": 454.196,
+            "first_paint_p95_ms": 451.127
+          }
+        }
+      },
+      {
+        "prose_100": {
+          "uncached": {
+            "handler_ms": 10.312,
+            "first_paint_ms": 15.467,
+            "settled_ms": 27.815,
+            "first_paint_p95_ms": 15.895
+          },
+          "replace": {
+            "handler_ms": 10.527,
+            "first_paint_ms": 16.815,
+            "settled_ms": 29.603,
+            "first_paint_p95_ms": 17.165
+          },
+          "retained_tab": {
+            "handler_ms": 10.731,
+            "first_paint_ms": 15.935,
+            "settled_ms": 22.179,
+            "first_paint_p95_ms": 17.654
+          },
+          "history": {
+            "handler_ms": 10.623,
+            "first_paint_ms": 15.808,
+            "settled_ms": 28.247,
+            "first_paint_p95_ms": 17.327
+          }
+        },
+        "prose_500": {
+          "uncached": {
+            "handler_ms": 30.737,
+            "first_paint_ms": 36.5,
+            "settled_ms": 49.632,
+            "first_paint_p95_ms": 37.078
+          },
+          "replace": {
+            "handler_ms": 31.974,
+            "first_paint_ms": 37.237,
+            "settled_ms": 50.994,
+            "first_paint_p95_ms": 40.5
+          },
+          "retained_tab": {
+            "handler_ms": 26.654,
+            "first_paint_ms": 33.02,
+            "settled_ms": 38.491,
+            "first_paint_p95_ms": 35.974
+          },
+          "history": {
+            "handler_ms": 30.861,
+            "first_paint_ms": 36.396,
+            "settled_ms": 48.999,
+            "first_paint_p95_ms": 42.011
+          }
+        },
+        "prose_5000": {
+          "uncached": {
+            "handler_ms": 220.213,
+            "first_paint_ms": 226.765,
+            "settled_ms": 241.958,
+            "first_paint_p95_ms": 237.026
+          },
+          "replace": {
+            "handler_ms": 225.434,
+            "first_paint_ms": 231.856,
+            "settled_ms": 247.682,
+            "first_paint_p95_ms": 259.523
+          },
+          "retained_tab": {
+            "handler_ms": 197.763,
+            "first_paint_ms": 204.851,
+            "settled_ms": 209.841,
+            "first_paint_p95_ms": 223.133
+          },
+          "history": {
+            "handler_ms": 224.741,
+            "first_paint_ms": 231.612,
+            "settled_ms": 248.434,
+            "first_paint_p95_ms": 237.826
+          }
+        },
+        "table_120": {
+          "uncached": {
+            "handler_ms": 137.982,
+            "first_paint_ms": 151.564,
+            "settled_ms": 170.295,
+            "first_paint_p95_ms": 159.727
+          },
+          "replace": {
+            "handler_ms": 136.101,
+            "first_paint_ms": 150.753,
+            "settled_ms": 168.574,
+            "first_paint_p95_ms": 153.069
+          },
+          "retained_tab": {
+            "handler_ms": 140.371,
+            "first_paint_ms": 154.866,
+            "settled_ms": 159.805,
+            "first_paint_p95_ms": 159.211
+          },
+          "history": {
+            "handler_ms": 140.71,
+            "first_paint_ms": 153.903,
+            "settled_ms": 172.791,
+            "first_paint_p95_ms": 158.009
+          }
+        },
+        "mixed_500": {
+          "uncached": {
+            "handler_ms": 63.82,
+            "first_paint_ms": 75.444,
+            "settled_ms": 94.353,
+            "first_paint_p95_ms": 103.013
+          },
+          "replace": {
+            "handler_ms": 62.432,
+            "first_paint_ms": 73.286,
+            "settled_ms": 91.843,
+            "first_paint_p95_ms": 77.222
+          },
+          "retained_tab": {
+            "handler_ms": 72.71,
+            "first_paint_ms": 98.038,
+            "settled_ms": 122.479,
+            "first_paint_p95_ms": 101.586
+          },
+          "history": {
+            "handler_ms": 61.242,
+            "first_paint_ms": 72.336,
+            "settled_ms": 90.79,
+            "first_paint_p95_ms": 101.044
+          }
+        },
+        "find_5000": {
+          "uncached": {
+            "handler_ms": 426.273,
+            "first_paint_ms": 434.862,
+            "settled_ms": 454.925,
+            "first_paint_p95_ms": 500.708
+          },
+          "replace": {
+            "handler_ms": 445.385,
+            "first_paint_ms": 453.348,
+            "settled_ms": 472.545,
+            "first_paint_p95_ms": 454.226
+          },
+          "retained_tab": {
+            "handler_ms": 391.322,
+            "first_paint_ms": 400.829,
+            "settled_ms": 406.883,
+            "first_paint_p95_ms": 411.524
+          },
+          "history": {
+            "handler_ms": 433.556,
+            "first_paint_ms": 442.379,
+            "settled_ms": 463.971,
+            "first_paint_p95_ms": 462.297
+          }
+        }
+      }
+    ],
+    "after": [
+      {
+        "prose_100": {
+          "uncached": {
+            "handler_ms": 12.615,
+            "first_paint_ms": 18.13,
+            "settled_ms": 32.182,
+            "first_paint_p95_ms": 19.517
+          },
+          "replace": {
+            "handler_ms": 11.172,
+            "first_paint_ms": 16.311,
+            "settled_ms": 22.314,
+            "first_paint_p95_ms": 18.628
+          },
+          "retained_tab": {
+            "handler_ms": 11.7,
+            "first_paint_ms": 17.085,
+            "settled_ms": 29.699,
+            "first_paint_p95_ms": 17.911
+          },
+          "history": {
+            "handler_ms": 11.171,
+            "first_paint_ms": 17.014,
+            "settled_ms": 23.008,
+            "first_paint_p95_ms": 19.411
+          }
+        },
+        "prose_500": {
+          "uncached": {
+            "handler_ms": 20.368,
+            "first_paint_ms": 29.709,
+            "settled_ms": 46.462,
+            "first_paint_p95_ms": 30.891
+          },
+          "replace": {
+            "handler_ms": 4.57,
+            "first_paint_ms": 11.558,
+            "settled_ms": 17.531,
+            "first_paint_p95_ms": 12.896
+          },
+          "retained_tab": {
+            "handler_ms": 4.596,
+            "first_paint_ms": 11.957,
+            "settled_ms": 26.835,
+            "first_paint_p95_ms": 13.386
+          },
+          "history": {
+            "handler_ms": 4.349,
+            "first_paint_ms": 12.504,
+            "settled_ms": 18.463,
+            "first_paint_p95_ms": 12.92
+          }
+        },
+        "prose_5000": {
+          "uncached": {
+            "handler_ms": 47.063,
+            "first_paint_ms": 56.894,
+            "settled_ms": 72.757,
+            "first_paint_p95_ms": 59.185
+          },
+          "replace": {
+            "handler_ms": 4.301,
+            "first_paint_ms": 11.715,
+            "settled_ms": 17.164,
+            "first_paint_p95_ms": 12.341
+          },
+          "retained_tab": {
+            "handler_ms": 5.048,
+            "first_paint_ms": 12.161,
+            "settled_ms": 26.804,
+            "first_paint_p95_ms": 13.518
+          },
+          "history": {
+            "handler_ms": 4.964,
+            "first_paint_ms": 12.209,
+            "settled_ms": 18.451,
+            "first_paint_p95_ms": 12.647
+          }
+        },
+        "table_120": {
+          "uncached": {
+            "handler_ms": 31.546,
+            "first_paint_ms": 65.048,
+            "settled_ms": 83.473,
+            "first_paint_p95_ms": 66.522
+          },
+          "replace": {
+            "handler_ms": 12.326,
+            "first_paint_ms": 21.852,
+            "settled_ms": 27.679,
+            "first_paint_p95_ms": 25.041
+          },
+          "retained_tab": {
+            "handler_ms": 12.388,
+            "first_paint_ms": 21.864,
+            "settled_ms": 38.961,
+            "first_paint_p95_ms": 23.383
+          },
+          "history": {
+            "handler_ms": 12.104,
+            "first_paint_ms": 22.511,
+            "settled_ms": 28.904,
+            "first_paint_p95_ms": 23.353
+          }
+        },
+        "mixed_500": {
+          "uncached": {
+            "handler_ms": 37.294,
+            "first_paint_ms": 51.174,
+            "settled_ms": 72.131,
+            "first_paint_p95_ms": 57.75
+          },
+          "replace": {
+            "handler_ms": 12.274,
+            "first_paint_ms": 25.653,
+            "settled_ms": 32.002,
+            "first_paint_p95_ms": 29.929
+          },
+          "retained_tab": {
+            "handler_ms": 11.728,
+            "first_paint_ms": 25.047,
+            "settled_ms": 42.869,
+            "first_paint_p95_ms": 25.853
+          },
+          "history": {
+            "handler_ms": 12.284,
+            "first_paint_ms": 25.818,
+            "settled_ms": 32.479,
+            "first_paint_p95_ms": 26.3
+          }
+        },
+        "find_5000": {
+          "uncached": {
+            "handler_ms": 50.777,
+            "first_paint_ms": 59.937,
+            "settled_ms": 145.673,
+            "first_paint_p95_ms": 61.498
+          },
+          "replace": {
+            "handler_ms": 7.07,
+            "first_paint_ms": 16.268,
+            "settled_ms": 22.947,
+            "first_paint_p95_ms": 16.52
+          },
+          "retained_tab": {
+            "handler_ms": 7.21,
+            "first_paint_ms": 16.63,
+            "settled_ms": 33.322,
+            "first_paint_p95_ms": 21.207
+          },
+          "history": {
+            "handler_ms": 7.25,
+            "first_paint_ms": 16.852,
+            "settled_ms": 23.924,
+            "first_paint_p95_ms": 18.345
+          }
+        }
+      },
+      {
+        "prose_100": {
+          "uncached": {
+            "handler_ms": 11.859,
+            "first_paint_ms": 17.143,
+            "settled_ms": 30.41,
+            "first_paint_p95_ms": 18.932
+          },
+          "replace": {
+            "handler_ms": 10.877,
+            "first_paint_ms": 15.82,
+            "settled_ms": 20.948,
+            "first_paint_p95_ms": 16.686
+          },
+          "retained_tab": {
+            "handler_ms": 11.227,
+            "first_paint_ms": 17.16,
+            "settled_ms": 29.322,
+            "first_paint_p95_ms": 18.814
+          },
+          "history": {
+            "handler_ms": 10.974,
+            "first_paint_ms": 15.96,
+            "settled_ms": 22.2,
+            "first_paint_p95_ms": 16.113
+          }
+        },
+        "prose_500": {
+          "uncached": {
+            "handler_ms": 19.747,
+            "first_paint_ms": 27.792,
+            "settled_ms": 43.714,
+            "first_paint_p95_ms": 29.096
+          },
+          "replace": {
+            "handler_ms": 4.636,
+            "first_paint_ms": 11.881,
+            "settled_ms": 17.686,
+            "first_paint_p95_ms": 12.577
+          },
+          "retained_tab": {
+            "handler_ms": 4.625,
+            "first_paint_ms": 12.463,
+            "settled_ms": 26.699,
+            "first_paint_p95_ms": 13.12
+          },
+          "history": {
+            "handler_ms": 4.289,
+            "first_paint_ms": 12.211,
+            "settled_ms": 18.226,
+            "first_paint_p95_ms": 12.432
+          }
+        },
+        "prose_5000": {
+          "uncached": {
+            "handler_ms": 45.315,
+            "first_paint_ms": 53.278,
+            "settled_ms": 68.373,
+            "first_paint_p95_ms": 54.292
+          },
+          "replace": {
+            "handler_ms": 4.679,
+            "first_paint_ms": 11.723,
+            "settled_ms": 17.335,
+            "first_paint_p95_ms": 12.18
+          },
+          "retained_tab": {
+            "handler_ms": 4.691,
+            "first_paint_ms": 12.64,
+            "settled_ms": 26.457,
+            "first_paint_p95_ms": 13.954
+          },
+          "history": {
+            "handler_ms": 4.336,
+            "first_paint_ms": 12.132,
+            "settled_ms": 18.359,
+            "first_paint_p95_ms": 14.092
+          }
+        },
+        "table_120": {
+          "uncached": {
+            "handler_ms": 32.043,
+            "first_paint_ms": 63.703,
+            "settled_ms": 82.317,
+            "first_paint_p95_ms": 68.746
+          },
+          "replace": {
+            "handler_ms": 12.365,
+            "first_paint_ms": 22.208,
+            "settled_ms": 28.197,
+            "first_paint_p95_ms": 25.375
+          },
+          "retained_tab": {
+            "handler_ms": 12.144,
+            "first_paint_ms": 21.72,
+            "settled_ms": 39.371,
+            "first_paint_p95_ms": 22.562
+          },
+          "history": {
+            "handler_ms": 12.052,
+            "first_paint_ms": 21.972,
+            "settled_ms": 28.621,
+            "first_paint_p95_ms": 22.968
+          }
+        },
+        "mixed_500": {
+          "uncached": {
+            "handler_ms": 38.795,
+            "first_paint_ms": 51.849,
+            "settled_ms": 71.576,
+            "first_paint_p95_ms": 61.462
+          },
+          "replace": {
+            "handler_ms": 11.713,
+            "first_paint_ms": 27.157,
+            "settled_ms": 33.301,
+            "first_paint_p95_ms": 27.613
+          },
+          "retained_tab": {
+            "handler_ms": 12.423,
+            "first_paint_ms": 25.939,
+            "settled_ms": 43.814,
+            "first_paint_p95_ms": 29.374
+          },
+          "history": {
+            "handler_ms": 11.617,
+            "first_paint_ms": 27.104,
+            "settled_ms": 33.82,
+            "first_paint_p95_ms": 27.474
+          }
+        },
+        "find_5000": {
+          "uncached": {
+            "handler_ms": 52.147,
+            "first_paint_ms": 63.082,
+            "settled_ms": 151.281,
+            "first_paint_p95_ms": 91.611
+          },
+          "replace": {
+            "handler_ms": 7.07,
+            "first_paint_ms": 16.14,
+            "settled_ms": 23.145,
+            "first_paint_p95_ms": 16.69
+          },
+          "retained_tab": {
+            "handler_ms": 7.742,
+            "first_paint_ms": 17.075,
+            "settled_ms": 35.306,
+            "first_paint_p95_ms": 18.339
+          },
+          "history": {
+            "handler_ms": 7.471,
+            "first_paint_ms": 16.924,
+            "settled_ms": 24.159,
+            "first_paint_p95_ms": 17.925
+          }
+        }
+      },
+      {
+        "prose_100": {
+          "uncached": {
+            "handler_ms": 11.906,
+            "first_paint_ms": 17.283,
+            "settled_ms": 30.59,
+            "first_paint_p95_ms": 17.719
+          },
+          "replace": {
+            "handler_ms": 12.067,
+            "first_paint_ms": 17.474,
+            "settled_ms": 25.068,
+            "first_paint_p95_ms": 18.475
+          },
+          "retained_tab": {
+            "handler_ms": 11.449,
+            "first_paint_ms": 17.495,
+            "settled_ms": 29.855,
+            "first_paint_p95_ms": 18.101
+          },
+          "history": {
+            "handler_ms": 10.914,
+            "first_paint_ms": 16.124,
+            "settled_ms": 21.901,
+            "first_paint_p95_ms": 17.338
+          }
+        },
+        "prose_500": {
+          "uncached": {
+            "handler_ms": 19.644,
+            "first_paint_ms": 28.148,
+            "settled_ms": 44.45,
+            "first_paint_p95_ms": 29.207
+          },
+          "replace": {
+            "handler_ms": 4.472,
+            "first_paint_ms": 11.212,
+            "settled_ms": 17.244,
+            "first_paint_p95_ms": 12.601
+          },
+          "retained_tab": {
+            "handler_ms": 4.843,
+            "first_paint_ms": 12.191,
+            "settled_ms": 26.763,
+            "first_paint_p95_ms": 16.412
+          },
+          "history": {
+            "handler_ms": 4.271,
+            "first_paint_ms": 11.947,
+            "settled_ms": 17.788,
+            "first_paint_p95_ms": 12.567
+          }
+        },
+        "prose_5000": {
+          "uncached": {
+            "handler_ms": 47.041,
+            "first_paint_ms": 54.708,
+            "settled_ms": 71.9,
+            "first_paint_p95_ms": 61.628
+          },
+          "replace": {
+            "handler_ms": 4.383,
+            "first_paint_ms": 12.114,
+            "settled_ms": 17.936,
+            "first_paint_p95_ms": 13.308
+          },
+          "retained_tab": {
+            "handler_ms": 4.774,
+            "first_paint_ms": 12.537,
+            "settled_ms": 26.764,
+            "first_paint_p95_ms": 13.1
+          },
+          "history": {
+            "handler_ms": 4.612,
+            "first_paint_ms": 12.648,
+            "settled_ms": 18.607,
+            "first_paint_p95_ms": 12.761
+          }
+        },
+        "table_120": {
+          "uncached": {
+            "handler_ms": 31.924,
+            "first_paint_ms": 66.381,
+            "settled_ms": 84.589,
+            "first_paint_p95_ms": 68.015
+          },
+          "replace": {
+            "handler_ms": 11.94,
+            "first_paint_ms": 22.333,
+            "settled_ms": 28.676,
+            "first_paint_p95_ms": 24.168
+          },
+          "retained_tab": {
+            "handler_ms": 12.402,
+            "first_paint_ms": 23.006,
+            "settled_ms": 40.225,
+            "first_paint_p95_ms": 24.715
+          },
+          "history": {
+            "handler_ms": 11.821,
+            "first_paint_ms": 22.635,
+            "settled_ms": 28.889,
+            "first_paint_p95_ms": 23.984
+          }
+        },
+        "mixed_500": {
+          "uncached": {
+            "handler_ms": 38.693,
+            "first_paint_ms": 51.458,
+            "settled_ms": 71.882,
+            "first_paint_p95_ms": 58.921
+          },
+          "replace": {
+            "handler_ms": 11.628,
+            "first_paint_ms": 26.493,
+            "settled_ms": 32.84,
+            "first_paint_p95_ms": 26.956
+          },
+          "retained_tab": {
+            "handler_ms": 11.878,
+            "first_paint_ms": 25.961,
+            "settled_ms": 43.023,
+            "first_paint_p95_ms": 26.789
+          },
+          "history": {
+            "handler_ms": 12.249,
+            "first_paint_ms": 26.05,
+            "settled_ms": 32.038,
+            "first_paint_p95_ms": 26.501
+          }
+        },
+        "find_5000": {
+          "uncached": {
+            "handler_ms": 53.097,
+            "first_paint_ms": 61.821,
+            "settled_ms": 155.084,
+            "first_paint_p95_ms": 66.166
+          },
+          "replace": {
+            "handler_ms": 7.924,
+            "first_paint_ms": 18.075,
+            "settled_ms": 25.739,
+            "first_paint_p95_ms": 18.225
+          },
+          "retained_tab": {
+            "handler_ms": 8.112,
+            "first_paint_ms": 20.154,
+            "settled_ms": 40.771,
+            "first_paint_p95_ms": 20.721
+          },
+          "history": {
+            "handler_ms": 8.538,
+            "first_paint_ms": 19.628,
+            "settled_ms": 27.539,
+            "first_paint_p95_ms": 20.406
+          }
+        }
+      }
+    ]
+  },
+  "validation": {
+    "tests": 309,
+    "failed": 0,
+    "strategy": "Every unittest case in a fresh offscreen process, at most three test processes concurrently, with Python faulthandler enabled. No tests ran during performance measurements. Source hashes were checked before/after final validation and all optimized benchmark runs.",
+    "checks": [
+      "Python compilation: main.py, viewport_layout.py, spelling.py",
+      "git diff --check",
+      "bash -n packaging/build-rpm.sh"
+    ],
+    "visual": "Inspected rendered headings, emphasis, tables, code and mixed-direction text; regression tests verify text/hit-test positions and stable retained-tab screenshots.",
+    "existing_test_harness_corrections": [
+      "Refresh QFileSystemModel indices after asynchronous row sorting.",
+      "Use the explicit root path when testing a root that has no visible tree row.",
+      "Reselect the requested file when retrying after cancellation restores the untitled-document tree selection."
+    ],
+    "cases": [
+      {
+        "test": "test_ai_requests.AITests.test_add_and_edit_request_attachments_survive_recreation",
+        "exit_code": 0,
+        "seconds": 0.98
+      },
+      {
+        "test": "test_ai_requests.AITests.test_cancel_does_not_publish_late_results",
+        "exit_code": 0,
+        "seconds": 1.4
+      },
+      {
+        "test": "test_ai_requests.AITests.test_cancelling_attachment_edits_preserves_saved_request",
+        "exit_code": 0,
+        "seconds": 0.94
+      },
+      {
+        "test": "test_ai_requests.AITests.test_changed_selection_and_other_documents_cannot_receive_result",
+        "exit_code": 0,
+        "seconds": 1.04
+      },
+      {
+        "test": "test_ai_requests.AITests.test_click_request_sends_current_selection_without_attachments",
+        "exit_code": 0,
+        "seconds": 1.66
+      },
+      {
+        "test": "test_ai_requests.AITests.test_delivery_result_and_undo",
+        "exit_code": 0,
+        "seconds": 1.66
+      },
+      {
+        "test": "test_ai_requests.AITests.test_editing_target_prevents_insertion",
+        "exit_code": 0,
+        "seconds": 0.91
+      },
+      {
+        "test": "test_ai_requests.AITests.test_errors_allow_retry_and_never_enable_paste",
+        "exit_code": 0,
+        "seconds": 1.45
+      },
+      {
+        "test": "test_ai_requests.AITests.test_legacy_requests_load_without_attachments",
+        "exit_code": 0,
+        "seconds": 0.88
+      },
+      {
+        "test": "test_ai_requests.AITests.test_mouse_clicking_ai_icon_preserves_selection",
+        "exit_code": 0,
+        "seconds": 0.88
+      },
+      {
+        "test": "test_ai_requests.AITests.test_no_selection_or_key_does_not_send",
+        "exit_code": 0,
+        "seconds": 0.87
+      },
+      {
+        "test": "test_ai_requests.AITests.test_only_clicked_requests_attachments_are_sent",
+        "exit_code": 0,
+        "seconds": 1.47
+      },
+      {
+        "test": "test_ai_requests.AITests.test_paste_tracks_edits_before_selection",
+        "exit_code": 0,
+        "seconds": 0.85
+      },
+      {
+        "test": "test_ai_requests.AITests.test_provider_model_error_is_visible_and_credentials_are_hidden",
+        "exit_code": 0,
+        "seconds": 1.28
+      },
+      {
+        "test": "test_ai_requests.AITests.test_request_dialog_requires_name_and_prompt",
+        "exit_code": 0,
+        "seconds": 0.8
+      },
+      {
+        "test": "test_ai_requests.AITests.test_returning_to_original_tab_allows_insertion",
+        "exit_code": 0,
+        "seconds": 0.84
+      },
+      {
+        "test": "test_ai_requests.AITests.test_saved_requests_and_settings_survive_panel_recreation",
+        "exit_code": 0,
+        "seconds": 1.03
+      },
+      {
+        "test": "test_ai_requests.PayloadTests.test_binary_attachments_and_oversize_files_are_rejected",
+        "exit_code": 0,
+        "seconds": 0.45
+      },
+      {
+        "test": "test_ai_requests.PayloadTests.test_instructions_target_and_attachments_are_distinct",
+        "exit_code": 0,
+        "seconds": 0.43
+      },
+      {
+        "test": "test_ai_requests.PayloadTests.test_missing_empty_and_refused_responses",
+        "exit_code": 0,
+        "seconds": 0.44
+      },
+      {
+        "test": "test_app_settings.ProjectSettingsTests.test_api_key_locations_are_saved_even_before_selection",
+        "exit_code": 0,
+        "seconds": 0.21
+      },
+      {
+        "test": "test_app_settings.ProjectSettingsTests.test_existing_local_preferences_take_priority_during_migration",
+        "exit_code": 0,
+        "seconds": 0.19
+      },
+      {
+        "test": "test_app_settings.ProjectSettingsTests.test_failed_relocation_preserves_active_store_and_locator",
+        "exit_code": 0,
+        "seconds": 0.19
+      },
+      {
+        "test": "test_app_settings.ProjectSettingsTests.test_initial_file_supplies_default_project_root",
+        "exit_code": 0,
+        "seconds": 0.19
+      },
+      {
+        "test": "test_app_settings.ProjectSettingsTests.test_migration_preserves_types_and_backs_up_legacy_preferences",
+        "exit_code": 0,
+        "seconds": 0.19
+      },
+      {
+        "test": "test_app_settings.ProjectSettingsTests.test_relocation_keeps_consumers_and_restart_on_new_folder",
+        "exit_code": 0,
+        "seconds": 0.19
+      },
+      {
+        "test": "test_bullets.BulletTests.test_bullet_markers_continue_then_exit_with_one_newline",
+        "exit_code": 0,
+        "seconds": 0.47
+      },
+      {
+        "test": "test_bullets.BulletTests.test_empty_bullet_exits_without_inserting_newline",
+        "exit_code": 0,
+        "seconds": 0.47
+      },
+      {
+        "test": "test_bullets.BulletTests.test_inactive_bullet_hides_source_marker_and_active_bullet_shows_it",
+        "exit_code": 0,
+        "seconds": 0.51
+      },
+      {
+        "test": "test_bullets.BulletTests.test_other_lines_keep_normal_enter_behavior",
+        "exit_code": 0,
+        "seconds": 0.48
+      },
+      {
+        "test": "test_cleanup_actions.CleanupActionTests.test_combined_cleanup_shortcut_and_single_undo",
+        "exit_code": 0,
+        "seconds": 0.9
+      },
+      {
+        "test": "test_cleanup_actions.CleanupActionTests.test_remove_list_markers_shortcut_and_single_undo",
+        "exit_code": 0,
+        "seconds": 1.08
+      },
+      {
+        "test": "test_code_markers.CodeMarkerTests.test_editing_a_fence_propagates_code_style_and_undo_restores_it",
+        "exit_code": 0,
+        "seconds": 0.62
+      },
+      {
+        "test": "test_code_markers.CodeMarkerTests.test_fenced_lines_hide_and_reappear_while_code_remains_styled",
+        "exit_code": 0,
+        "seconds": 0.51
+      },
+      {
+        "test": "test_code_markers.CodeMarkerTests.test_inline_backticks_collapse_and_reappear_on_active_line",
+        "exit_code": 0,
+        "seconds": 0.55
+      },
+      {
+        "test": "test_code_panel.CodePanelTests.test_panel_copy_and_plain_text_mode",
+        "exit_code": 0,
+        "seconds": 0.5
+      },
+      {
+        "test": "test_code_panel.CodePanelTests.test_wrapped_code_rows_keep_panel_background_and_copy_source_line",
+        "exit_code": 0,
+        "seconds": 0.64
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_clicking_off_page_dismisses_cursor_and_clicking_text_resumes_editing",
+        "exit_code": 0,
+        "seconds": 1.57
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_clicking_page_margins_restores_table_and_other_markdown",
+        "exit_code": 0,
+        "seconds": 1.66
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_font_change_centers_cursor_in_long_note",
+        "exit_code": 0,
+        "seconds": 2.32
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_font_dialog_keeps_every_paragraph_and_the_end_accessible",
+        "exit_code": 0,
+        "seconds": 2.54
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_mouse_wheel_and_trackpad_scroll_over_both_page_margins",
+        "exit_code": 0,
+        "seconds": 1.3
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_open_and_delayed_highlighting_keep_every_paragraph_visible",
+        "exit_code": 0,
+        "seconds": 1.75
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_scroll_past_end_keeps_cursor_and_source_in_document",
+        "exit_code": 0,
+        "seconds": 1.34
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_scroll_space_updates_after_resize_edit_and_document_replacement",
+        "exit_code": 0,
+        "seconds": 1.59
+      },
+      {
+        "test": "test_document_layout.DocumentLayoutTests.test_trackpad_scrolls_while_markdown_source_is_visible",
+        "exit_code": 0,
+        "seconds": 1.28
+      },
+      {
+        "test": "test_emphasis.EmphasisTests.test_code_keeps_emphasis_literal_and_plain_text_shows_marks",
+        "exit_code": 0,
+        "seconds": 0.56
+      },
+      {
+        "test": "test_emphasis.EmphasisTests.test_inactive_markers_collapse_and_active_markers_reappear",
+        "exit_code": 0,
+        "seconds": 0.62
+      },
+      {
+        "test": "test_file_dialog.FileDialogTests.test_close_prompts_when_document_flag_was_cleared",
+        "exit_code": 0,
+        "seconds": 1.11
+      },
+      {
+        "test": "test_file_dialog.FileDialogTests.test_kde_portal_cancel_does_not_open_qt_dialog",
+        "exit_code": 0,
+        "seconds": 1.08
+      },
+      {
+        "test": "test_file_dialog.FileDialogTests.test_kde_portal_opens_selected_file",
+        "exit_code": 0,
+        "seconds": 1.1
+      },
+      {
+        "test": "test_file_dialog.FileDialogTests.test_qt_dialog_remains_fallback",
+        "exit_code": 0,
+        "seconds": 1.0
+      },
+      {
+        "test": "test_file_dialog.FileDialogTests.test_undo_to_saved_text_clears_title_and_save_resets_baseline",
+        "exit_code": 0,
+        "seconds": 1.03
+      },
+      {
+        "test": "test_file_dialog.FileDialogTests.test_unsaved_changes_dialog_has_no_question_icon",
+        "exit_code": 0,
+        "seconds": 1.03
+      },
+      {
+        "test": "test_file_switching.FileSwitchingTests.test_open_preserves_unsaved_document_without_prompt",
+        "exit_code": 0,
+        "seconds": 1.52
+      },
+      {
+        "test": "test_file_switching.FileSwitchingTests.test_reload_action_reads_external_changes",
+        "exit_code": 0,
+        "seconds": 1.29
+      },
+      {
+        "test": "test_file_switching.FileSwitchingTests.test_reload_cancel_preserves_edits_and_discard_loads_disk",
+        "exit_code": 0,
+        "seconds": 1.53
+      },
+      {
+        "test": "test_file_switching.FileSwitchingTests.test_reload_disabled_for_untitled_documents",
+        "exit_code": 0,
+        "seconds": 1.22
+      },
+      {
+        "test": "test_file_switching.FileSwitchingTests.test_reload_missing_file_preserves_document",
+        "exit_code": 0,
+        "seconds": 1.12
+      },
+      {
+        "test": "test_file_switching.FileSwitchingTests.test_switch_releases_active_markdown_and_pending_work",
+        "exit_code": 0,
+        "seconds": 3.4
+      },
+      {
+        "test": "test_file_switching.FileSwitchingTests.test_unreadable_next_file_preserves_current_note",
+        "exit_code": 0,
+        "seconds": 0.97
+      },
+      {
+        "test": "test_file_switching.FileSwitchingTests.test_untitled_draft_survives_opening_file",
+        "exit_code": 0,
+        "seconds": 1.02
+      },
+      {
+        "test": "test_find.FindTests.test_case_and_whole_word_buttons_update_results",
+        "exit_code": 0,
+        "seconds": 0.83
+      },
+      {
+        "test": "test_find.FindTests.test_clear_icon_empties_query_and_highlights",
+        "exit_code": 0,
+        "seconds": 0.85
+      },
+      {
+        "test": "test_find.FindTests.test_edit_updates_matches_and_escape_closes",
+        "exit_code": 0,
+        "seconds": 0.82
+      },
+      {
+        "test": "test_find.FindTests.test_menu_and_shortcut_toggle_and_restore_query",
+        "exit_code": 0,
+        "seconds": 0.87
+      },
+      {
+        "test": "test_find.FindTests.test_menu_find_highlights_counts_and_wraps",
+        "exit_code": 0,
+        "seconds": 1.15
+      },
+      {
+        "test": "test_find.FindTests.test_replace_can_delete_and_clear_search",
+        "exit_code": 0,
+        "seconds": 1.22
+      },
+      {
+        "test": "test_find.FindTests.test_replace_controls_fit_on_one_line_at_minimum_width",
+        "exit_code": 0,
+        "seconds": 1.18
+      },
+      {
+        "test": "test_find.FindTests.test_replace_current_advances_and_wraps",
+        "exit_code": 0,
+        "seconds": 0.84
+      },
+      {
+        "test": "test_find.FindTests.test_replace_current_and_all_respect_options_and_undo",
+        "exit_code": 0,
+        "seconds": 0.85
+      },
+      {
+        "test": "test_find.FindTests.test_replace_footer_shortcut_and_switching",
+        "exit_code": 0,
+        "seconds": 0.86
+      },
+      {
+        "test": "test_find.FindTests.test_search_footers_stay_within_document_beside_panels",
+        "exit_code": 0,
+        "seconds": 1.17
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_auto_hide_reveals_selected_width_at_window_edge",
+        "exit_code": 0,
+        "seconds": 6.99
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_body_edits_keep_rows_selection_scroll_and_panel_width",
+        "exit_code": 0,
+        "seconds": 1.07
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_click_after_edit_navigates_unicode_duplicate_heading",
+        "exit_code": 0,
+        "seconds": 1.06
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_click_centers_heading_in_editor",
+        "exit_code": 0,
+        "seconds": 1.04
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_clicking_opened_file_does_not_request_save",
+        "exit_code": 0,
+        "seconds": 0.97
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_code_plain_text_and_file_switching",
+        "exit_code": 0,
+        "seconds": 0.98
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_empty_heading_has_blank_navigation_row",
+        "exit_code": 0,
+        "seconds": 1.12
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_fence_edits_reclassify_later_headings_and_undo_restores_them",
+        "exit_code": 0,
+        "seconds": 1.13
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_hover_menu_dismisses_when_pointer_leaves",
+        "exit_code": 0,
+        "seconds": 1.59
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_hover_menu_selects_each_panel_state",
+        "exit_code": 0,
+        "seconds": 1.35
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_incremental_index_handles_multiline_paste_delete_and_joins",
+        "exit_code": 0,
+        "seconds": 2.06
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_initial_file_uses_narrow_width_after_window_shows",
+        "exit_code": 0,
+        "seconds": 3.67
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_inserting_and_removing_heading_preserves_other_rows",
+        "exit_code": 0,
+        "seconds": 1.77
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_panel_state_and_full_width_survive_reopening",
+        "exit_code": 0,
+        "seconds": 2.84
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_remove_extra_spaces_preserves_empty_heading_separator",
+        "exit_code": 0,
+        "seconds": 1.11
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_renaming_and_changing_level_reuses_heading_row",
+        "exit_code": 0,
+        "seconds": 1.01
+      },
+      {
+        "test": "test_heading_panel.HeadingPanelTests.test_threshold_toggle_and_undo",
+        "exit_code": 0,
+        "seconds": 0.96
+      },
+      {
+        "test": "test_headings.HeadingTests.test_click_reveals_heading_and_leaving_collapses_it",
+        "exit_code": 0,
+        "seconds": 0.55
+      },
+      {
+        "test": "test_headings.HeadingTests.test_code_and_plain_text_keep_markers_visible",
+        "exit_code": 0,
+        "seconds": 0.54
+      },
+      {
+        "test": "test_headings.HeadingTests.test_editing_and_undo_preserve_heading_source",
+        "exit_code": 0,
+        "seconds": 0.54
+      },
+      {
+        "test": "test_headings.HeadingTests.test_empty_heading_keeps_hash_visible_when_cursor_leaves",
+        "exit_code": 0,
+        "seconds": 0.55
+      },
+      {
+        "test": "test_headings.HeadingTests.test_paragraph_spacing_survives_document_replacement_at_every_heading_level",
+        "exit_code": 0,
+        "seconds": 0.56
+      },
+      {
+        "test": "test_kokoro.ChunkTests.test_cleanup_rejects_app_symlink",
+        "exit_code": 0,
+        "seconds": 0.45
+      },
+      {
+        "test": "test_kokoro.ChunkTests.test_cleanup_rejects_symlink",
+        "exit_code": 0,
+        "seconds": 0.44
+      },
+      {
+        "test": "test_kokoro.ChunkTests.test_cleanup_removes_old_artifacts_and_preserves_other_files",
+        "exit_code": 0,
+        "seconds": 0.44
+      },
+      {
+        "test": "test_kokoro.ChunkTests.test_opening_short_and_later_chunks_preserve_words",
+        "exit_code": 0,
+        "seconds": 0.44
+      },
+      {
+        "test": "test_kokoro.ChunkTests.test_worker_streams_ordered_chunks_and_final_wave_matches",
+        "exit_code": 0,
+        "seconds": 0.56
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_button_opens_footer_and_close_unchecks",
+        "exit_code": 0,
+        "seconds": 0.86
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_chunks_generated_while_paused_wait_for_resume",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_cursor_snapshot_handles_utf16_and_selection",
+        "exit_code": 0,
+        "seconds": 0.88
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_empty_tail_does_not_delete_previous_audio",
+        "exit_code": 0,
+        "seconds": 0.9
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_pause_resumes_current_audio_without_restarting_generation",
+        "exit_code": 0,
+        "seconds": 0.9
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_protocol_queues_chunks_in_order_and_waits_for_playback",
+        "exit_code": 0,
+        "seconds": 0.93
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_start_snapshots_active_document_and_clears_previous_run",
+        "exit_code": 0,
+        "seconds": 0.99
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_stop_terminates_worker_and_restores_controls",
+        "exit_code": 0,
+        "seconds": 0.92
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_stop_while_paused_clears_playback_and_pause_controls",
+        "exit_code": 0,
+        "seconds": 0.97
+      },
+      {
+        "test": "test_kokoro.FooterTests.test_voice_is_persisted",
+        "exit_code": 0,
+        "seconds": 0.95
+      },
+      {
+        "test": "test_last_file.LastFileTests.test_explicit_file_takes_priority_and_becomes_last_file",
+        "exit_code": 0,
+        "seconds": 4.31
+      },
+      {
+        "test": "test_last_file.LastFileTests.test_reopens_last_opened_file",
+        "exit_code": 0,
+        "seconds": 1.96
+      },
+      {
+        "test": "test_last_file.LastFileTests.test_saved_untitled_file_restores_and_missing_file_is_skipped",
+        "exit_code": 0,
+        "seconds": 4.11
+      },
+      {
+        "test": "test_links.LinkTests.test_closing_editor_releases_hover_cursor",
+        "exit_code": 0,
+        "seconds": 0.48
+      },
+      {
+        "test": "test_links.LinkTests.test_hand_cursor_persists_while_hovering",
+        "exit_code": 0,
+        "seconds": 0.59
+      },
+      {
+        "test": "test_links.LinkTests.test_markdown_and_bare_urls_open_with_desktop_handler",
+        "exit_code": 0,
+        "seconds": 0.49
+      },
+      {
+        "test": "test_links.LinkTests.test_url_detection_excludes_code_and_trailing_punctuation",
+        "exit_code": 0,
+        "seconds": 0.44
+      },
+      {
+        "test": "test_loading.LoadingTests.test_batched_load_spelling_reaches_last_paragraph_and_clears_on_replacement",
+        "exit_code": 0,
+        "seconds": 1.1
+      },
+      {
+        "test": "test_loading.LoadingTests.test_cached_formats_are_independent_values",
+        "exit_code": 0,
+        "seconds": 0.84
+      },
+      {
+        "test": "test_loading.LoadingTests.test_edit_after_table_load_remains_dirty_and_undoable",
+        "exit_code": 0,
+        "seconds": 0.93
+      },
+      {
+        "test": "test_loading.LoadingTests.test_emphasis_heavy_load_has_final_layout_and_reachable_cursor",
+        "exit_code": 0,
+        "seconds": 1.26
+      },
+      {
+        "test": "test_loading.LoadingTests.test_empty_scratchpad_is_not_replaced",
+        "exit_code": 0,
+        "seconds": 0.86
+      },
+      {
+        "test": "test_loading.LoadingTests.test_existing_disabled_updates_are_preserved",
+        "exit_code": 0,
+        "seconds": 0.9
+      },
+      {
+        "test": "test_loading.LoadingTests.test_large_note_search_finishes_after_the_visible_page",
+        "exit_code": 0,
+        "seconds": 1.0
+      },
+      {
+        "test": "test_loading.LoadingTests.test_layout_is_restored_when_heading_preparation_fails",
+        "exit_code": 0,
+        "seconds": 1.15
+      },
+      {
+        "test": "test_loading.LoadingTests.test_loaded_baseline_serializes_once_and_preserves_unicode",
+        "exit_code": 0,
+        "seconds": 0.95
+      },
+      {
+        "test": "test_loading.LoadingTests.test_one_highlight_pass_without_delayed_second_pass",
+        "exit_code": 0,
+        "seconds": 0.93
+      },
+      {
+        "test": "test_loading.LoadingTests.test_switch_cancels_deferred_editor_work_from_previous_document",
+        "exit_code": 0,
+        "seconds": 0.95
+      },
+      {
+        "test": "test_loading.LoadingTests.test_table_widths_stay_stable_while_only_visible_cells_prepare",
+        "exit_code": 0,
+        "seconds": 0.99
+      },
+      {
+        "test": "test_loading.LoadingTests.test_tree_open_keeps_heading_rendered_until_document_click",
+        "exit_code": 0,
+        "seconds": 1.1
+      },
+      {
+        "test": "test_loading.LoadingTests.test_tree_open_preserves_tree_focus",
+        "exit_code": 0,
+        "seconds": 1.09
+      },
+      {
+        "test": "test_loading.LoadingTests.test_tree_switch_has_no_intermediate_paint_or_later_reflow",
+        "exit_code": 0,
+        "seconds": 1.24
+      },
+      {
+        "test": "test_loading.LoadingTests.test_updates_are_restored_on_load_failure",
+        "exit_code": 0,
+        "seconds": 0.93
+      },
+      {
+        "test": "test_markup.MarkupMatchingTests.test_capitalized_watch_also_matches_lowercase_initial",
+        "exit_code": 0,
+        "seconds": 0.49
+      },
+      {
+        "test": "test_markup.MarkupMatchingTests.test_explicit_capitalized_rule_and_empty_replacement",
+        "exit_code": 0,
+        "seconds": 0.45
+      },
+      {
+        "test": "test_markup.MarkupMatchingTests.test_initial_case_for_words_and_phrases_preserves_replacement_case",
+        "exit_code": 0,
+        "seconds": 0.46
+      },
+      {
+        "test": "test_markup.MarkupTests.test_category_refresh_does_not_modify_source_or_undo_history",
+        "exit_code": 0,
+        "seconds": 0.86
+      },
+      {
+        "test": "test_markup.MarkupTests.test_color_only_utf16_replacement_undo_and_source_unchanged",
+        "exit_code": 0,
+        "seconds": 0.92
+      },
+      {
+        "test": "test_markup.MarkupTests.test_colors_update_immediately_while_typing",
+        "exit_code": 0,
+        "seconds": 0.95
+      },
+      {
+        "test": "test_markup.MarkupTests.test_dialog_save_edit_rename_and_validation",
+        "exit_code": 0,
+        "seconds": 1.02
+      },
+      {
+        "test": "test_markup.MarkupTests.test_document_switch_uses_current_document_colors",
+        "exit_code": 0,
+        "seconds": 0.95
+      },
+      {
+        "test": "test_markup.MarkupTests.test_edited_word_is_rechecked_before_ctrl_click",
+        "exit_code": 0,
+        "seconds": 0.9
+      },
+      {
+        "test": "test_markup.MarkupTests.test_edits_highlight_only_changed_paragraph_and_reuse_rules",
+        "exit_code": 0,
+        "seconds": 0.99
+      },
+      {
+        "test": "test_markup.MarkupTests.test_external_file_change_updates_colors",
+        "exit_code": 0,
+        "seconds": 1.28
+      },
+      {
+        "test": "test_markup.MarkupTests.test_hover_toggle_and_project_change",
+        "exit_code": 0,
+        "seconds": 1.32
+      },
+      {
+        "test": "test_markup.MarkupTests.test_literal_phrase_and_word_boundaries",
+        "exit_code": 0,
+        "seconds": 0.88
+      },
+      {
+        "test": "test_markup.MarkupTests.test_markup_preserves_markdown_styles_and_works_in_plain_text_mode",
+        "exit_code": 0,
+        "seconds": 1.08
+      },
+      {
+        "test": "test_markup.MarkupTests.test_phrase_colors_follow_paragraph_splits_joins_and_undo",
+        "exit_code": 0,
+        "seconds": 0.91
+      },
+      {
+        "test": "test_markup.MarkupTests.test_popup_add_edit_and_cancel",
+        "exit_code": 0,
+        "seconds": 1.07
+      },
+      {
+        "test": "test_numbered_lists.NumberedListTests.test_enter_increments_and_empty_item_exits_with_one_newline",
+        "exit_code": 0,
+        "seconds": 0.5
+      },
+      {
+        "test": "test_numbered_lists.NumberedListTests.test_inactive_number_hides_source_marker_and_cursor_restores_it",
+        "exit_code": 0,
+        "seconds": 0.54
+      },
+      {
+        "test": "test_panel_updates.PanelUpdateTests.test_code_wrap_edit_only_rebuilds_changed_row",
+        "exit_code": 0,
+        "seconds": 0.67
+      },
+      {
+        "test": "test_panel_updates.PanelUpdateTests.test_editing_table_row_only_rebuilds_its_cells",
+        "exit_code": 0,
+        "seconds": 0.68
+      },
+      {
+        "test": "test_panel_updates.PanelUpdateTests.test_prose_edits_reuse_code_selections_and_table_cells",
+        "exit_code": 0,
+        "seconds": 0.75
+      },
+      {
+        "test": "test_panel_updates.PanelUpdateTests.test_structural_edits_match_fresh_document",
+        "exit_code": 0,
+        "seconds": 1.06
+      },
+      {
+        "test": "test_progressive_loading.HeightsTests.test_prefix_updates_and_position_lookup",
+        "exit_code": 0,
+        "seconds": 0.44
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_cache_is_bounded",
+        "exit_code": 0,
+        "seconds": 1.03
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_cached_markdown_mode_is_independent_of_plain_text_files",
+        "exit_code": 0,
+        "seconds": 0.99
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_change_during_read_does_not_cache_an_incorrect_disk_version",
+        "exit_code": 0,
+        "seconds": 0.96
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_closing_find_cancels_the_snapshot_and_clears_matches",
+        "exit_code": 0,
+        "seconds": 0.99
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_collapsed_rule_uses_its_text_height_and_separate_paragraph_spacing",
+        "exit_code": 0,
+        "seconds": 1.09
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_discarded_draft_is_not_restored_from_cache",
+        "exit_code": 0,
+        "seconds": 0.95
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_external_change_invalidates_a_replaced_session",
+        "exit_code": 0,
+        "seconds": 0.97
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_jump_into_offscreen_code_uses_indexed_fence_context",
+        "exit_code": 0,
+        "seconds": 1.04
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_large_file_formats_and_measures_only_a_viewport",
+        "exit_code": 0,
+        "seconds": 1.06
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_large_hidden_scratchpad_keeps_presentation_bounded",
+        "exit_code": 0,
+        "seconds": 1.05
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_large_outline_populates_after_first_frame_without_reflow",
+        "exit_code": 0,
+        "seconds": 1.36
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_repainting_an_unchanged_viewport_does_not_invalidate_layout",
+        "exit_code": 0,
+        "seconds": 1.0
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_replace_all_waits_for_complete_search_then_undo_restores_source",
+        "exit_code": 0,
+        "seconds": 1.03
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_replacement_cache_reuses_documents_without_reads_or_full_highlights",
+        "exit_code": 0,
+        "seconds": 1.23
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_return_after_resize_preserves_the_reading_anchor_and_selection",
+        "exit_code": 0,
+        "seconds": 1.03
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_search_switch_and_edit_cancel_stale_results",
+        "exit_code": 0,
+        "seconds": 1.3
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_table_distant_rows_prepare_on_demand_without_column_shift",
+        "exit_code": 0,
+        "seconds": 1.32
+      },
+      {
+        "test": "test_progressive_loading.ProgressiveLoadingTests.test_text_is_drawn_at_the_same_position_as_hit_testing",
+        "exit_code": 0,
+        "seconds": 1.03
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_closed_file_bom_crlf_roundtrip_and_reload",
+        "exit_code": 0,
+        "seconds": 1.18
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_delegate_colors_name_and_icon_even_when_selected",
+        "exit_code": 0,
+        "seconds": 1.46
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_delete_cancel_and_failure_preserve_file_and_dirty_tab",
+        "exit_code": 0,
+        "seconds": 1.33
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_delete_closes_dirty_tab_and_removes_history_and_recent_entry",
+        "exit_code": 0,
+        "seconds": 1.2
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_delete_only_open_tab_leaves_untitled_document",
+        "exit_code": 0,
+        "seconds": 1.13
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_failures_do_not_change_open_document_and_examples_are_untouched",
+        "exit_code": 0,
+        "seconds": 1.11
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_inactive_tab_and_search_offsets_keep_metadata",
+        "exit_code": 0,
+        "seconds": 1.12
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_non_markdown_files_offer_delete_with_color_disabled",
+        "exit_code": 0,
+        "seconds": 1.03
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_open_dirty_document_keeps_edits_undo_and_scratch",
+        "exit_code": 0,
+        "seconds": 1.02
+      },
+      {
+        "test": "test_project_colors.ProjectColorTests.test_popup_swatches_apply_and_default_resets",
+        "exit_code": 0,
+        "seconds": 1.06
+      },
+      {
+        "test": "test_project_search.ProjectSearchTests.test_navigation_accounts_for_scratch_blocks_and_unicode",
+        "exit_code": 0,
+        "seconds": 1.45
+      },
+      {
+        "test": "test_project_search.ProjectSearchTests.test_recursive_literal_search_limits_and_cancellation",
+        "exit_code": 0,
+        "seconds": 0.81
+      },
+      {
+        "test": "test_project_search.ProjectSearchTests.test_ribbon_panel_groups_sort_navigation_and_clear",
+        "exit_code": 0,
+        "seconds": 1.35
+      },
+      {
+        "test": "test_project_search.ProjectSearchTests.test_unsaved_open_documents_and_root_change_invalidate_results",
+        "exit_code": 0,
+        "seconds": 1.7
+      },
+      {
+        "test": "test_references.ReferenceTests.test_bad_key_file_does_not_block_other_sources",
+        "exit_code": 0,
+        "seconds": 0.4
+      },
+      {
+        "test": "test_references.ReferenceTests.test_invalid_keys_and_responses_are_recoverable",
+        "exit_code": 0,
+        "seconds": 0.37
+      },
+      {
+        "test": "test_references.ReferenceTests.test_keys_urls_and_dictionary_rendering",
+        "exit_code": 0,
+        "seconds": 0.37
+      },
+      {
+        "test": "test_references.ReferenceTests.test_missing_keys_still_searches_moby",
+        "exit_code": 0,
+        "seconds": 0.38
+      },
+      {
+        "test": "test_references.ReferenceTests.test_moby_shows_all_words_and_reflows_at_panel_width",
+        "exit_code": 0,
+        "seconds": 0.42
+      },
+      {
+        "test": "test_references.ReferenceTests.test_old_response_cannot_replace_new_search",
+        "exit_code": 0,
+        "seconds": 0.43
+      },
+      {
+        "test": "test_references.ReferenceTests.test_parser_preserves_synonyms_and_antonyms",
+        "exit_code": 0,
+        "seconds": 0.45
+      },
+      {
+        "test": "test_references.ReferenceTests.test_suggestions_are_clickable",
+        "exit_code": 0,
+        "seconds": 0.44
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_auto_hide_reveal_leave_and_pin",
+        "exit_code": 0,
+        "seconds": 6.05
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_ctrl_l_ignores_whitespace_punctuation_and_outside_document",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_ctrl_l_resolves_word_after_scrolling",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_ctrl_l_searches_hovered_word_and_preserves_selection",
+        "exit_code": 0,
+        "seconds": 0.86
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_general_project_location_updates_tree_and_survives_restart",
+        "exit_code": 0,
+        "seconds": 2.04
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_hovering_reference_icons_does_not_open_popup_or_panel",
+        "exit_code": 0,
+        "seconds": 0.74
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_left_panels_have_no_close_icons_and_only_active_icon_is_checked",
+        "exit_code": 0,
+        "seconds": 0.77
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_open_reference_ignores_whitespace_selection",
+        "exit_code": 0,
+        "seconds": 0.78
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_open_reference_without_selection_keeps_existing_search",
+        "exit_code": 0,
+        "seconds": 0.81
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_preference_survives_reopening_and_heading_setting",
+        "exit_code": 0,
+        "seconds": 1.95
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_project_file_activation_confirms_replacing_unsaved_tab",
+        "exit_code": 0,
+        "seconds": 0.9
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_project_tree_toggles_and_switches_left_panels",
+        "exit_code": 0,
+        "seconds": 0.78
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_reference_icons_search_selection_only_when_opening",
+        "exit_code": 0,
+        "seconds": 0.95
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_reference_icons_toggle_and_switch_left_panels",
+        "exit_code": 0,
+        "seconds": 0.94
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_ribbon_is_left_and_shows_scratchpad_and_references",
+        "exit_code": 0,
+        "seconds": 0.87
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_settings_close_waits_for_update_worker",
+        "exit_code": 0,
+        "seconds": 1.04
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_settings_controls_apply_and_persist",
+        "exit_code": 0,
+        "seconds": 1.75
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_settings_icon_opens_tabbed_window",
+        "exit_code": 0,
+        "seconds": 1.0
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_slide_and_return_during_close",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_switching_reference_and_scratchpad_preserves_notes",
+        "exit_code": 0,
+        "seconds": 0.86
+      },
+      {
+        "test": "test_ribbon.RibbonTests.test_tools_icon_opens_editing_menu",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_scratchpad.ScratchpadTests.test_example_is_hidden_from_document_and_shown_on_left",
+        "exit_code": 0,
+        "seconds": 0.9
+      },
+      {
+        "test": "test_scratchpad.ScratchpadTests.test_mid_document_block_and_unicode_round_trip",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_scratchpad.ScratchpadTests.test_new_scratch_block_and_crlf_bom",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_scratchpad.ScratchpadTests.test_non_metadata_is_preserved",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_scratchpad.ScratchpadTests.test_round_trip_and_main_edits_preserve_block",
+        "exit_code": 0,
+        "seconds": 1.15
+      },
+      {
+        "test": "test_scratchpad.ScratchpadTests.test_scratch_edits_survive_new_tab_and_save_undo",
+        "exit_code": 0,
+        "seconds": 1.15
+      },
+      {
+        "test": "test_shutdown.ShutdownTests.test_shutdown_releases_window_before_interpreter_finalization",
+        "exit_code": 0,
+        "seconds": 3.29
+      },
+      {
+        "test": "test_source_stats.SourceStatsTests.test_manual_restoration_equal_length_edits_and_document_swap",
+        "exit_code": 0,
+        "seconds": 0.68
+      },
+      {
+        "test": "test_source_stats.SourceStatsTests.test_random_replacements_unicode_and_undo_redo",
+        "exit_code": 0,
+        "seconds": 0.81
+      },
+      {
+        "test": "test_source_stats.SourceStatsTests.test_status_and_dirty_queries_do_not_copy_the_document",
+        "exit_code": 0,
+        "seconds": 0.93
+      },
+      {
+        "test": "test_spelling.SpellingTests.test_context_menu_corrects_clicked_occurrence",
+        "exit_code": 0,
+        "seconds": 1.31
+      },
+      {
+        "test": "test_spelling.SpellingTests.test_markdown_exclusions_and_plain_text",
+        "exit_code": 0,
+        "seconds": 0.91
+      },
+      {
+        "test": "test_spelling.SpellingTests.test_personal_dictionary_ignore_and_toggle_persist",
+        "exit_code": 0,
+        "seconds": 2.28
+      },
+      {
+        "test": "test_spelling.SpellingTests.test_suggestion_replacement_is_one_undo_step",
+        "exit_code": 0,
+        "seconds": 1.05
+      },
+      {
+        "test": "test_spelling.SpellingTests.test_unicode_and_formatting_preservation",
+        "exit_code": 0,
+        "seconds": 1.71
+      },
+      {
+        "test": "test_spelling_batches.SpellingBatchTests.test_cross_line_inline_code_exclusions_follow_delimiter_deletion",
+        "exit_code": 0,
+        "seconds": 0.77
+      },
+      {
+        "test": "test_spelling_batches.SpellingBatchTests.test_disable_and_ignore_cancel_uncommitted_results",
+        "exit_code": 0,
+        "seconds": 0.74
+      },
+      {
+        "test": "test_spelling_batches.SpellingBatchTests.test_edit_during_fence_propagation_keeps_unfinished_range",
+        "exit_code": 0,
+        "seconds": 0.8
+      },
+      {
+        "test": "test_spelling_batches.SpellingBatchTests.test_fence_edit_propagates_and_undo_restores_exclusions",
+        "exit_code": 0,
+        "seconds": 0.69
+      },
+      {
+        "test": "test_spelling_batches.SpellingBatchTests.test_initial_scan_yields_and_dictionary_checks_repeated_words_once",
+        "exit_code": 0,
+        "seconds": 1.46
+      },
+      {
+        "test": "test_spelling_batches.SpellingBatchTests.test_local_edit_checks_one_paragraph_and_reuses_other_underlines",
+        "exit_code": 0,
+        "seconds": 1.01
+      },
+      {
+        "test": "test_spelling_batches.SpellingBatchTests.test_long_paragraph_yields_and_replaced_document_discards_partial_results",
+        "exit_code": 0,
+        "seconds": 0.66
+      },
+      {
+        "test": "test_spelling_batches.SpellingBatchTests.test_unicode_offsets_context_menu_and_cache_bound",
+        "exit_code": 0,
+        "seconds": 0.74
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_click_reveals_source_and_leaving_restores_table",
+        "exit_code": 0,
+        "seconds": 0.56
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_delimiter_edits_refresh_header_and_following_rows",
+        "exit_code": 0,
+        "seconds": 0.54
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_feature_table_with_two_hyphen_delimiter_renders_and_keeps_source",
+        "exit_code": 0,
+        "seconds": 0.54
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_header_column_edit_refreshes_table_states",
+        "exit_code": 0,
+        "seconds": 0.54
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_repaints_reuse_layout_and_resize_edit_theme_refresh_it",
+        "exit_code": 0,
+        "seconds": 0.56
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_rule_is_drawn_only_when_inactive_and_disabled_mode_is_plain",
+        "exit_code": 0,
+        "seconds": 0.64
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_short_delimiters_accept_alignment_but_require_a_hyphen",
+        "exit_code": 0,
+        "seconds": 0.5
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_splitting_and_rejoining_delimiter_refreshes_table",
+        "exit_code": 0,
+        "seconds": 0.52
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_tab_moves_between_cells_and_enter_adds_an_editable_row",
+        "exit_code": 0,
+        "seconds": 0.53
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_table_cells_alignment_and_ragged_rows",
+        "exit_code": 0,
+        "seconds": 0.51
+      },
+      {
+        "test": "test_tables_rules.TablesAndRulesTests.test_table_recognition_updates_and_preserves_source",
+        "exit_code": 0,
+        "seconds": 0.62
+      },
+      {
+        "test": "test_tabs.TabTests.test_close_cancel_save_failure_and_discard",
+        "exit_code": 0,
+        "seconds": 0.95
+      },
+      {
+        "test": "test_tabs.TabTests.test_close_window_prompts_for_inactive_dirty_tab",
+        "exit_code": 0,
+        "seconds": 0.97
+      },
+      {
+        "test": "test_tabs.TabTests.test_drop_opens_all_files_and_shortcuts_cycle_tabs",
+        "exit_code": 0,
+        "seconds": 0.93
+      },
+      {
+        "test": "test_tabs.TabTests.test_each_tab_keeps_scratchpad_undo_selection_and_file_encoding",
+        "exit_code": 0,
+        "seconds": 1.07
+      },
+      {
+        "test": "test_tabs.TabTests.test_empty_scratchpads_are_independent",
+        "exit_code": 0,
+        "seconds": 0.89
+      },
+      {
+        "test": "test_tabs.TabTests.test_failed_replacement_keeps_current_document",
+        "exit_code": 0,
+        "seconds": 0.9
+      },
+      {
+        "test": "test_tabs.TabTests.test_formatted_tab_restore_keeps_layout_selection_scroll_and_underlines",
+        "exit_code": 0,
+        "seconds": 1.31
+      },
+      {
+        "test": "test_tabs.TabTests.test_history_arrows_navigate_within_tab_beneath_title",
+        "exit_code": 0,
+        "seconds": 1.04
+      },
+      {
+        "test": "test_tabs.TabTests.test_history_cancel_and_missing_file_leave_position_unchanged",
+        "exit_code": 0,
+        "seconds": 0.92
+      },
+      {
+        "test": "test_tabs.TabTests.test_history_is_independent_and_new_navigation_replaces_forward_branch",
+        "exit_code": 0,
+        "seconds": 0.93
+      },
+      {
+        "test": "test_tabs.TabTests.test_scroll_and_save_belong_to_selected_document",
+        "exit_code": 0,
+        "seconds": 1.07
+      },
+      {
+        "test": "test_tabs.TabTests.test_tabs_share_menu_row_and_click_switches_without_duplicates",
+        "exit_code": 0,
+        "seconds": 1.04
+      },
+      {
+        "test": "test_tabs.TabTests.test_tree_click_replaces_active_tab_and_ctrl_click_keeps_draft",
+        "exit_code": 0,
+        "seconds": 1.1
+      },
+      {
+        "test": "test_tabs.TabTests.test_tree_replacement_saves_or_cancels_and_handles_existing_tab",
+        "exit_code": 0,
+        "seconds": 1.15
+      },
+      {
+        "test": "test_templates.TemplateTests.test_activating_another_filename_accepts_the_picker",
+        "exit_code": 0,
+        "seconds": 0.88
+      },
+      {
+        "test": "test_templates.TemplateTests.test_cancel_and_missing_or_empty_folder_leave_document_unchanged",
+        "exit_code": 0,
+        "seconds": 0.87
+      },
+      {
+        "test": "test_templates.TemplateTests.test_inserts_into_active_tab_at_cursor",
+        "exit_code": 0,
+        "seconds": 0.87
+      },
+      {
+        "test": "test_templates.TemplateTests.test_menu_lists_only_files_and_inserts_selection_with_single_undo",
+        "exit_code": 0,
+        "seconds": 1.02
+      },
+      {
+        "test": "test_templates.TemplateTests.test_unreadable_or_invalid_template_reports_error_without_editing",
+        "exit_code": 0,
+        "seconds": 0.84
+      },
+      {
+        "test": "test_themes.ThemeTests.test_bracketed_text_uses_its_token",
+        "exit_code": 0,
+        "seconds": 2.12
+      },
+      {
+        "test": "test_themes.ThemeTests.test_invalid_saved_id_falls_back_and_system_is_available",
+        "exit_code": 0,
+        "seconds": 1.19
+      },
+      {
+        "test": "test_themes.ThemeTests.test_persistence_in_a_new_process",
+        "exit_code": 0,
+        "seconds": 4.22
+      },
+      {
+        "test": "test_themes.ThemeTests.test_registration_tokens_and_contrast",
+        "exit_code": 0,
+        "seconds": 0.84
+      },
+      {
+        "test": "test_themes.ThemeTests.test_selection_persists_and_restores",
+        "exit_code": 0,
+        "seconds": 11.8
+      },
+      {
+        "test": "test_themes.ThemeTests.test_semantic_token_defaults_and_overrides",
+        "exit_code": 0,
+        "seconds": 0.84
+      },
+      {
+        "test": "test_themes.ThemeTests.test_source_highlighting_and_plain_text_mode",
+        "exit_code": 0,
+        "seconds": 2.13
+      },
+      {
+        "test": "test_themes.ThemeTests.test_switch_keeps_selected_font_size",
+        "exit_code": 0,
+        "seconds": 5.65
+      },
+      {
+        "test": "test_themes.ThemeTests.test_switch_preserves_clean_file_and_serialization",
+        "exit_code": 0,
+        "seconds": 1.91
+      },
+      {
+        "test": "test_themes.ThemeTests.test_switch_preserves_document_and_typography",
+        "exit_code": 0,
+        "seconds": 2.15
+      },
+      {
+        "test": "test_title_path.TitlePathTests.test_blank_tab_bar_space_does_not_show_card",
+        "exit_code": 0,
+        "seconds": 0.84
+      },
+      {
+        "test": "test_title_path.TitlePathTests.test_escape_move_and_close_dismiss_card",
+        "exit_code": 0,
+        "seconds": 0.86
+      },
+      {
+        "test": "test_title_path.TitlePathTests.test_hover_and_actions_preserve_editor_focus",
+        "exit_code": 0,
+        "seconds": 1.23
+      },
+      {
+        "test": "test_title_path.TitlePathTests.test_hover_another_tab_updates_position_path_and_actions",
+        "exit_code": 0,
+        "seconds": 1.24
+      },
+      {
+        "test": "test_title_path.TitlePathTests.test_hover_unsaved_tab_and_active_title_refresh",
+        "exit_code": 0,
+        "seconds": 1.19
+      },
+      {
+        "test": "test_title_path.TitlePathTests.test_leaving_card_dismisses_after_grace_period",
+        "exit_code": 0,
+        "seconds": 1.1
+      },
+      {
+        "test": "test_title_path.TitlePathTests.test_switch_new_and_save_as_refresh_path",
+        "exit_code": 0,
+        "seconds": 0.87
+      },
+      {
+        "test": "test_update_helper.UpdateHelperTests.test_key_import_completion_starts_dnf_stage",
+        "exit_code": 0,
+        "seconds": 0.32
+      },
+      {
+        "test": "test_update_scheduling.UpdateSchedulingTests.test_character_edits_only_highlight_local_blocks",
+        "exit_code": 0,
+        "seconds": 1.28
+      },
+      {
+        "test": "test_update_scheduling.UpdateSchedulingTests.test_display_changes_do_not_notify_source_consumers",
+        "exit_code": 0,
+        "seconds": 1.43
+      },
+      {
+        "test": "test_update_scheduling.UpdateSchedulingTests.test_large_note_stops_highlighting_when_idle",
+        "exit_code": 0,
+        "seconds": 1.26
+      },
+      {
+        "test": "test_update_scheduling.UpdateSchedulingTests.test_same_length_edits_undo_redo_and_clear_still_update",
+        "exit_code": 0,
+        "seconds": 1.07
+      },
+      {
+        "test": "test_update_scheduling.UpdateSchedulingTests.test_typing_only_rechecks_edited_paragraph_for_headings",
+        "exit_code": 0,
+        "seconds": 1.43
+      },
+      {
+        "test": "test_updater.UpdaterTests.test_cancelled_download_stops_before_verification",
+        "exit_code": 0,
+        "seconds": 0.27
+      },
+      {
+        "test": "test_updater.UpdaterTests.test_failed_download_reports_network_error",
+        "exit_code": 0,
+        "seconds": 0.3
+      },
+      {
+        "test": "test_updater.UpdaterTests.test_newer_release_without_matching_rpm_is_reported",
+        "exit_code": 0,
+        "seconds": 0.29
+      },
+      {
+        "test": "test_updater.UpdaterTests.test_offline_check_gives_actionable_error",
+        "exit_code": 0,
+        "seconds": 0.29
+      },
+      {
+        "test": "test_updater.UpdaterTests.test_release_checksum_accepts_bare_and_legacy_paths",
+        "exit_code": 0,
+        "seconds": 0.29
+      },
+      {
+        "test": "test_updater.UpdaterTests.test_release_checksum_rejects_duplicate_and_other_files",
+        "exit_code": 0,
+        "seconds": 0.31
+      },
+      {
+        "test": "test_updater.UpdaterTests.test_unsigned_rpm_is_rejected_before_metadata_query",
+        "exit_code": 0,
+        "seconds": 0.31
+      },
+      {
+        "test": "test_window_geometry.WindowGeometryTests.test_cancelled_close_does_not_replace_saved_geometry",
+        "exit_code": 0,
+        "seconds": 2.19
+      },
+      {
+        "test": "test_window_geometry.WindowGeometryTests.test_close_button_works_with_each_menu_open",
+        "exit_code": 0,
+        "seconds": 13.53
+      },
+      {
+        "test": "test_window_geometry.WindowGeometryTests.test_close_from_menu_can_be_cancelled_for_unsaved_changes",
+        "exit_code": 0,
+        "seconds": 0.92
+      },
+      {
+        "test": "test_window_geometry.WindowGeometryTests.test_close_hover_matches_normal_appearance_with_menus_open",
+        "exit_code": 0,
+        "seconds": 0.96
+      },
+      {
+        "test": "test_window_geometry.WindowGeometryTests.test_minimized_window_reopens_visible",
+        "exit_code": 0,
+        "seconds": 2.15
+      },
+      {
+        "test": "test_window_geometry.WindowGeometryTests.test_restores_maximized_state_and_previous_normal_geometry",
+        "exit_code": 0,
+        "seconds": 4.53
+      },
+      {
+        "test": "test_window_geometry.WindowGeometryTests.test_restores_normal_size_and_position",
+        "exit_code": 0,
+        "seconds": 2.18
+      },
+      {
+        "test": "test_window_geometry.WindowGeometryTests.test_restores_window_aligned_to_right_screen_edge",
+        "exit_code": 0,
+        "seconds": 4.53
+      },
+      {
+        "test": "test_window_geometry.WindowPlatformTests.test_platform_selection_preserves_explicit_choices_and_wayland_only_sessions",
+        "exit_code": 0,
+        "seconds": 0.44
+      }
+    ]
+  },
+  "limits": [
+    "Full file reading, decoding and initial source/block indexing remain synchronous.",
+    "Very long individual paragraphs and table cells can require substantial shaping work.",
+    "Session eviction uses an eight-entry limit and a 32 MiB source/presentation weighting, not an exact process-memory limit.",
+    "Table column widths use a bounded sample and remain stable while additional rows are viewed.",
+    "The earlier file-switching-performance.json report used a harness that mixed cold opens and retained-tab navigation; this report separates those paths."
+  ],
+  "layout_policy": "Qt native layout for notes of at most 128 paragraphs and 32,768 characters; indexed viewport layout for larger notes. Both paths retain document/highlighter state and use lazy table cells."
+}

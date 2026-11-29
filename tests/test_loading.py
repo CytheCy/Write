@@ -1,4 +1,4 @@
-"""File switches present fully formatted documents in one update."""
+"""File switches prepare the visible page and retain source/undo correctness."""
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
@@ -148,26 +148,26 @@ class LoadingTests(unittest.TestCase):
         finish_spelling()
         self.assertEqual(w.editor.extraSelections(), [])
 
-    def test_table_widths_are_final_before_first_paint(self):
+    def test_table_widths_stay_stable_while_only_visible_cells_prepare(self):
         e = self.window.editor
         source = '| Name | Value |\n| --- | ---: |\n' + ''.join(
             f'| **Row {i}** | value {i} |\n' for i in range(120))
         with patch.object(e, 'table_cell_documents', wraps=e.table_cell_documents) as prepare:
             self.load(source)
-            self.assertEqual(prepare.call_count, 121)
-            self.assertFalse(e._table_pending)
+            self.assertLess(prepare.call_count, 30)
             self.assertFalse(e._table_prepare_timer.isActive())
             layout = next(iter(e._table_layouts.values()))
             natural = list(layout.natural)
             first_frame = e.viewport().grab().toImage()
+            visible_prepared = prepare.call_count
             self.settle()
-            self.assertEqual(prepare.call_count, 121)
+            self.assertEqual(prepare.call_count, visible_prepared)
             self.assertEqual(layout.natural, natural)
             self.assertEqual(e.viewport().grab().toImage(), first_frame)
         self.assertEqual(e.toPlainText(), source)
         self.assertFalse(self.window.has_unsaved_changes())
 
-    def test_large_note_search_and_headings_are_ready_before_first_paint(self):
+    def test_large_note_search_finishes_after_the_visible_page(self):
         w = self.window
         w.open_find()
         w.find_input.setText('ordinary')
@@ -175,9 +175,13 @@ class LoadingTests(unittest.TestCase):
             self.load('# First\n' + 'ordinary prose\n' * 500 + '## Last')
             self.assertEqual(search.call_count, 1)
             self.assertFalse(w._load_details_pending)
-            self.assertEqual(len(w.find_matches), 500)
+            self.assertIsNotNone(w._find_scan)
             self.assertEqual([title for _, _, title in w.headings], ['First', 'Last'])
             self.settle()
+            while w._find_scan is not None:
+                w.continue_find_scan()
+            self.assertEqual(len(w.find_matches), 500)
+            self.assertLess(len(w.editor._find_selections), 40)
             self.assertEqual(search.call_count, 1)
 
     def test_tree_switch_has_no_intermediate_paint_or_later_reflow(self):

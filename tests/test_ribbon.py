@@ -203,6 +203,9 @@ class RibbonTests(unittest.TestCase):
             self.assertIsNone(w.current_file)
             self.assertEqual(w.editor.toPlainText(), 'Unsaved writing')
             self.assertTrue(w.has_unsaved_changes())
+            # Cancellation restores the active document's tree selection. An
+            # untitled draft has none; select the target again for the retry.
+            w.project_tree.setCurrentIndex(w.project_model.index(str(note)))
             with patch.object(QMessageBox, 'exec', return_value=QMessageBox.StandardButton.Discard):
                 QTest.keyClick(w.project_tree, Qt.Key.Key_Return)
             self.assertEqual(w.current_file, note)
