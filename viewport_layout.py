@@ -55,6 +55,8 @@ class ViewportDocumentLayout(QAbstractTextDocumentLayout):
         super().__init__(document)
         self.heights = Heights([24.0])
         self.measured = {}
+        self._measured_blocks = {}
+        self._measured_sources = {}
         self.signature = None
         self._notifying = False
         self.attaching = False
@@ -72,6 +74,12 @@ class ViewportDocumentLayout(QAbstractTextDocumentLayout):
         signature = (document.defaultFont().toString(), self._width(),
                      document.documentMargin(), getattr(document, '_write_spacing', 0))
         if signature != self.signature or len(self.heights.values) != document.blockCount():
+            retained = ([(block, self.measured[number])
+                         for number, block in self._measured_blocks.items()
+                         if (number in self.measured and block.isValid()
+                             and self._measured_sources.get(number) ==
+                             (block.revision(), block.text()))]
+                        if signature == self.signature else [])
             self.signature = signature
             metrics = QFontMetricsF(document.defaultFont())
             line_height = float(ceil(metrics.height()))
@@ -88,12 +96,27 @@ class ViewportDocumentLayout(QAbstractTextDocumentLayout):
                     block = block.next()
             self.heights = Heights(values or [line_height])
             self.measured.clear()
+            self._measured_blocks.clear()
+            self._measured_sources.clear()
+            # QTextBlocks follow insertions and deletions. Keep the measured
+            # geometry of surviving paragraphs instead of replacing the entire
+            # visible region with estimates whenever Enter changes blockCount.
+            for block, height in retained:
+                number = block.blockNumber()
+                self.measured[number] = height
+                self._measured_blocks[number] = block
+                self._measured_sources[number] = (block.revision(), block.text())
+                self.heights.set(number, height + spacing)
 
     def _measure(self, block):
         self._sync()
         number = block.blockNumber()
         layout = block.layout()
-        if number not in self.measured:
+        # Positions and retained block handles can be reassigned during edits.
+        # Reuse a height only for the source that was actually shaped for it.
+        source = (block.revision(), block.text())
+        if (number not in self.measured
+                or self._measured_sources.get(number) != source):
             layout.setFont(self.document().defaultFont())
             layout.setTextOption(self.document().defaultTextOption())
             layout.beginLayout()
@@ -110,6 +133,8 @@ class ViewportDocumentLayout(QAbstractTextDocumentLayout):
             spacing = getattr(self.document(), '_write_spacing', block.blockFormat().bottomMargin())
             changed = self.heights.set(number, height + spacing)
             self.measured[number] = height
+            self._measured_blocks[number] = block
+            self._measured_sources[number] = source
             if changed:
                 self._notify_size()
         margin = self.document().documentMargin()
@@ -133,6 +158,8 @@ class ViewportDocumentLayout(QAbstractTextDocumentLayout):
             if removed == 0 and added == 0:
                 block = self.document().findBlock(position)
                 self.measured.pop(block.blockNumber(), None)
+                self._measured_blocks.pop(block.blockNumber(), None)
+                self._measured_sources.pop(block.blockNumber(), None)
             return
         self._sync()
         document = self.document()
@@ -140,6 +167,8 @@ class ViewportDocumentLayout(QAbstractTextDocumentLayout):
         last = document.findBlock(min(position + added, document.characterCount() - 1)).blockNumber()
         for number in range(max(0, first), last + 1):
             self.measured.pop(number, None)
+            self._measured_blocks.pop(number, None)
+            self._measured_sources.pop(number, None)
         self._notify_size()
         self.update.emit()
 

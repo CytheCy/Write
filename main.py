@@ -929,6 +929,12 @@ class NoteEditor(QTextEdit):
         self.source_stats = SourceStats()
         self._formatting_document = False
         self._loading_document = False
+        self._cursor_view_top = None
+        self._edit_view_top = None
+        self._restoring_edit_view = False
+        self._edit_view_timer = QTimer(self)
+        self._edit_view_timer.setSingleShot(True)
+        self._edit_view_timer.timeout.connect(self.restore_edit_view)
         self._highlighting_visible = False
         self._defer_tables = False
         self._awaiting_first_paint = False
@@ -960,6 +966,7 @@ class NoteEditor(QTextEdit):
         self._code_update_timer.timeout.connect(self.flush_panel_update)
         self.sourceChanged.connect(self.schedule_code_panel_update)
         self.cursorPositionChanged.connect(self.update_active_highlighter)
+        self.cursorPositionChanged.connect(self.remember_cursor_view)
         self._table_prepare_timer = QTimer(self)
         self._table_prepare_timer.setSingleShot(True)
         self._table_prepare_timer.timeout.connect(self.prepare_table_batch)
@@ -979,6 +986,8 @@ class NoteEditor(QTextEdit):
         self._batched_documents = []
         self.verticalScrollBar().rangeChanged.connect(self.update_scroll_range)
         self.verticalScrollBar().valueChanged.connect(self.visible_region_changed)
+        self.verticalScrollBar().sliderPressed.connect(
+            lambda: self.restore_edit_view(finish=True))
         self.document().documentLayout().documentSizeChanged.connect(self.update_scroll_range)
         self.update_scroll_range()
 
@@ -1004,12 +1013,45 @@ class NoteEditor(QTextEdit):
         if highlighter:
             highlighter.update_active_block()
 
+    def remember_cursor_view(self):
+        # Keep the last settled geometry: contentsChange arrives after the text
+        # model changed, when asking the layout for the old position is too late.
+        if self._edit_view_top is None and not self._loading_document:
+            rect = self.cursorRect()
+            self._cursor_view_top = (rect.top() if
+                                     self.viewport().rect().intersects(rect) else None)
+
+    def restore_edit_view(self, *, finish=False):
+        if self._edit_view_top is None or self._restoring_edit_view:
+            return
+        self._restoring_edit_view = True
+        try:
+            self.update_scroll_range(self.document().documentLayout().documentSize())
+            bar = self.verticalScrollBar()
+            # Scrolling may materialize another group of estimated paragraphs.
+            # Recheck after that synchronous layout work before releasing the
+            # anchor, stopping at the document's scroll limits.
+            for _ in range(8):
+                delta = self.cursorRect().top() - self._edit_view_top
+                value = bar.value()
+                target = max(bar.minimum(), min(bar.maximum(), value + delta))
+                if target == value:
+                    break
+                bar.setValue(target)
+        finally:
+            self._restoring_edit_view = False
+        if finish:
+            self._edit_view_timer.stop()
+            self._edit_view_top = None
+            self.remember_cursor_view()
+
     def visible_region_changed(self, *_):
         if self._loading_document or self._layout_batch_depth or self._highlighting_visible:
             return
         self.highlight_visible_blocks()
         self.schedule_code_panel_update()
         self.viewportChanged.emit()
+        self.remember_cursor_view()
 
     def highlight_visible_blocks(self, *, initial=False):
         highlighter = getattr(self, 'highlighter', None)
@@ -1099,6 +1141,10 @@ class NoteEditor(QTextEdit):
         # Syntax highlighting emits textChanged even when no source changed.
         # contentsChange reports character edits separately from that display work.
         if not self._formatting_document and not self._loading_document and (removed or added):
+            if self._edit_view_top is None:
+                self._edit_view_top = self._cursor_view_top
+            if self._edit_view_top is not None:
+                self._edit_view_timer.start(0)
             document = self.document()
             document._write_source_revision = getattr(document, '_write_source_revision', 0) + 1
             highlighter = getattr(self, 'highlighter', None)
@@ -1253,6 +1299,9 @@ class NoteEditor(QTextEdit):
 
     def reset_document_state(self):
         """Release presentation state before Qt removes the old paragraphs."""
+        self._edit_view_timer.stop()
+        self._edit_view_top = None
+        self._cursor_view_top = None
         self._code_update_timer.stop()
         self._table_prepare_timer.stop()
         self._table_pending.clear()
@@ -1510,6 +1559,8 @@ class NoteEditor(QTextEdit):
             self.viewport().update()
 
     def keyPressEvent(self, event):  # noqa: N802 (Qt API)
+        self.restore_edit_view(finish=True)
+        self.remember_cursor_view()
         if (getattr(self, 'highlighter', None) is not None
                 and self.highlighter.enabled and not self.textCursor().hasSelection()
                 and self.textCursor().block().userState() in (2, 4)):
@@ -1607,6 +1658,7 @@ class NoteEditor(QTextEdit):
         self.highlight_visible_blocks()
         if self._code_update_timer.isActive():
             self.flush_panel_update()
+        self.restore_edit_view()
         super().paintEvent(event)
         highlighter = getattr(self, 'highlighter', None)
         if highlighter is None or not highlighter.enabled:
@@ -1664,6 +1716,10 @@ class NoteEditor(QTextEdit):
         self.finish_initial_paint()
 
     def finish_initial_paint(self):
+        # Drawing can replace the last visible height estimates as well. Keep
+        # the edit anchor until this first complete frame has been laid out.
+        self.restore_edit_view(finish=True)
+        self.remember_cursor_view()
         if self._awaiting_first_paint:
             self._awaiting_first_paint = False
             # Progressive preparation is a load policy. Later edits keep the
@@ -1762,6 +1818,7 @@ class NoteEditor(QTextEdit):
         return super().event(event)
 
     def wheelEvent(self, event):  # noqa: N802 (Qt API)
+        self.restore_edit_view(finish=True)
         # Some trackpads deliver pixel movement without an angle delta, which
         # QTextEdit ignores. Scroll the viewport directly for those events.
         pixels = event.pixelDelta()
@@ -1852,6 +1909,7 @@ class NoteEditor(QTextEdit):
                 highlighter.update_active_block()
 
     def mousePressEvent(self, event):  # noqa: N802 (Qt API)
+        self.restore_edit_view(finish=True)
         self._copy_pressed_panel = None
         self._pressed_link = None
         if (event.button() == Qt.MouseButton.LeftButton
