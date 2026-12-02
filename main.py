@@ -931,6 +931,7 @@ class NoteEditor(QTextEdit):
         self._loading_document = False
         self._cursor_view_top = None
         self._edit_view_top = None
+        self._edit_view_cursor = None
         self._restoring_edit_view = False
         self._edit_view_timer = QTimer(self)
         self._edit_view_timer.setSingleShot(True)
@@ -1021,28 +1022,50 @@ class NoteEditor(QTextEdit):
             self._cursor_view_top = (rect.top() if
                                      self.viewport().rect().intersects(rect) else None)
 
+    def preserve_view_at(self, cursor):
+        """Keep a source position at its current height through a layout change."""
+        self.restore_edit_view(finish=True)
+        self._edit_view_top = self.cursorRect(cursor).top()
+        self._edit_view_cursor = QTextCursor(cursor)
+        self._edit_view_timer.start(0)
+
     def restore_edit_view(self, *, finish=False):
         if self._edit_view_top is None or self._restoring_edit_view:
             return
         self._restoring_edit_view = True
+        moved = False
         try:
+            # A lookup can anchor a different paragraph from the editing caret.
+            # Measure both before restoring: later caret bookkeeping must not
+            # change a height estimate above the hovered word after release.
+            if self._edit_view_cursor is not None:
+                self.cursorRect()
             self.update_scroll_range(self.document().documentLayout().documentSize())
             bar = self.verticalScrollBar()
             # Scrolling may materialize another group of estimated paragraphs.
             # Recheck after that synchronous layout work before releasing the
             # anchor, stopping at the document's scroll limits.
             for _ in range(8):
-                delta = self.cursorRect().top() - self._edit_view_top
+                rect = (self.cursorRect(self._edit_view_cursor)
+                        if self._edit_view_cursor is not None else self.cursorRect())
+                delta = rect.top() - self._edit_view_top
                 value = bar.value()
                 target = max(bar.minimum(), min(bar.maximum(), value + delta))
                 if target == value:
                     break
                 bar.setValue(target)
+                moved = True
         finally:
             self._restoring_edit_view = False
         if finish:
+            if self._edit_view_cursor is not None and moved:
+                # The new visible rows may still replace estimated heights.
+                # Release a lookup anchor after a frame needs no correction.
+                self.viewport().update()
+                return
             self._edit_view_timer.stop()
             self._edit_view_top = None
+            self._edit_view_cursor = None
             self.remember_cursor_view()
 
     def visible_region_changed(self, *_):
@@ -1301,6 +1324,7 @@ class NoteEditor(QTextEdit):
         """Release presentation state before Qt removes the old paragraphs."""
         self._edit_view_timer.stop()
         self._edit_view_top = None
+        self._edit_view_cursor = None
         self._cursor_view_top = None
         self._code_update_timer.stop()
         self._table_prepare_timer.stop()
@@ -2595,6 +2619,18 @@ class MainWindow(QMainWindow):
             reference_layout = panel.layout()
             header = QHBoxLayout()
             header.addWidget(QLabel(name), 1)
+            if name == 'Dictionary':
+                self.dictionary_replace_button = BoxIconButton('right-arrow-alt', panel)
+                self.dictionary_replace_button.setFixedSize(30, 30)
+                self.dictionary_replace_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                self.dictionary_replace_button.setCursor(Qt.CursorShape.PointingHandCursor)
+                self.dictionary_replace_button.setToolTip('Replace selected text with dictionary word')
+                self.dictionary_replace_button.setAccessibleName('Replace selected text with dictionary word')
+                self.dictionary_replace_button.clicked.connect(self.replace_with_dictionary_word)
+                self.dictionary_replace_button.setEnabled(False)
+                self.editor.selectionChanged.connect(self.update_dictionary_replace_button)
+                panel.search_input.textChanged.connect(self.update_dictionary_replace_button)
+                header.addWidget(self.dictionary_replace_button)
             reference_layout.insertLayout(0, header)
             self.left_panels.addWidget(panel)
         self.ai_panel = AIPanel(self, BoxIconButton)
@@ -4213,6 +4249,8 @@ class MainWindow(QMainWindow):
                     and watched is not self.ribbon_buttons.get("AI")
                     and not (ai_panel is not None
                              and (watched is ai_panel or ai_panel.isAncestorOf(watched)))
+                    and not any(watched is panel or panel.isAncestorOf(watched)
+                                for panel in self.reference_panels.values())
                     and watched not in (self.ribbon_buttons[name]
                                         for name in self.reference_panels)):
                 self.editor.dismiss_cursor()
@@ -4322,10 +4360,34 @@ class MainWindow(QMainWindow):
             return
         if not any(char.isalnum() for char in character.selectedText()):
             return
+        hovered = QTextCursor(cursor)
         cursor.select(QTextCursor.SelectionType.WordUnderCursor)
         word = cursor.selectedText().strip()
         if word:
+            self.editor.preserve_view_at(hovered)
+            self.editor.setTextCursor(cursor)
             self.open_reference_panel('Dictionary', word=word)
+
+    def update_dictionary_replace_button(self):
+        word = self.reference_panels['Dictionary'].search_input.text().strip()
+        self.dictionary_replace_button.setEnabled(
+            self.editor.textCursor().hasSelection() and bool(word))
+
+    def replace_with_dictionary_word(self):
+        word = self.reference_panels['Dictionary'].search_input.text().strip()
+        cursor = self.editor.textCursor()
+        if not word or not cursor.hasSelection():
+            return
+        start = cursor.selectionStart()
+        anchor = QTextCursor(cursor)
+        anchor.setPosition(start)
+        self.editor.preserve_view_at(anchor)
+        cursor.beginEditBlock()
+        cursor.insertText(word)
+        cursor.endEditBlock()
+        cursor.setPosition(start, QTextCursor.MoveMode.KeepAnchor)
+        self.editor.setTextCursor(cursor)
+        self.editor.setFocus()
 
     def toggle_reference_panel(self, name):
         panel = self.reference_panels[name]

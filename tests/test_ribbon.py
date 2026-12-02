@@ -365,24 +365,24 @@ class RibbonTests(unittest.TestCase):
         QTest.mouseMove(editor.viewport(), position)
         self.app.processEvents()
 
-    def test_ctrl_l_searches_hovered_word_and_preserves_selection(self):
+    def test_ctrl_l_searches_and_selects_hovered_word(self):
         w = self.window
         self.assertNotIn('Look Up Hovered Word',
                          [action.text() for action in w.file_menu.actions()])
         w.editor.setPlainText('Selected text, peaceful waters.')
-        w.editor.selectAll()
-        original = w.editor.textCursor()
         for offset, fraction in ((15, 0.2), (19, 0.8), (22, 0.8)):
             with self.subTest(offset=offset):
                 w.close_left_panel()
+                w.editor.selectAll()
                 self.hover_character(offset, fraction)
                 with patch.object(w.reference_tools, 'search') as search:
                     QTest.keyClick(w.editor, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
                     self.app.processEvents()
                     search.assert_called_once_with('peaceful')
                 self.assertTrue(w.reference_panels['Dictionary'].isVisible())
-                self.assertEqual(w.editor.textCursor().position(), original.position())
-                self.assertEqual(w.editor.textCursor().anchor(), original.anchor())
+                self.assertEqual(w.editor.textCursor().selectedText(), 'peaceful')
+                self.assertEqual(w.editor.textCursor().selectionStart(), 15)
+                self.assertEqual(w.editor.textCursor().selectionEnd(), 23)
                 self.assertEqual(w.editor.toPlainText(), 'Selected text, peaceful waters.')
 
     def test_ctrl_l_ignores_whitespace_punctuation_and_outside_document(self):
@@ -419,6 +419,114 @@ class RibbonTests(unittest.TestCase):
         with patch.object(w.reference_tools, 'search') as search:
             QTest.keyClick(w.editor, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
             search.assert_called_once_with('peaceful')
+
+    def test_dictionary_suggestion_replaces_selected_document_word_and_undoes(self):
+        w = self.window
+        editor = w.editor
+        panel = w.reference_panels['Dictionary']
+        editor.setPlainText('The peacful waters.')
+        editor.setFocus()
+        self.hover_character(6)
+        with patch.object(w.reference_tools, 'search',
+                          side_effect=panel.search_input.setText) as search:
+            QTest.keyClick(editor, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
+            self.app.processEvents()
+            search.assert_called_once_with('peacful')
+            panel.view.show_suggestions('peacful', ['peaceful'])
+            self.app.processEvents()
+            suggestion = next(button for button in panel.view.findChildren(QPushButton)
+                              if button.text() == 'peaceful')
+            QTest.mouseClick(suggestion, Qt.MouseButton.LeftButton)
+            self.app.processEvents()
+            self.assertEqual(panel.search_input.text(), 'peaceful')
+        self.assertEqual(editor.textCursor().selectedText(), 'peacful')
+        self.assertTrue(w.dictionary_replace_button.isEnabled())
+        top = editor.cursorRect().top()
+        QTest.mouseClick(w.dictionary_replace_button, Qt.MouseButton.LeftButton)
+        QTest.qWait(30)
+        self.assertEqual(editor.toPlainText(), 'The peaceful waters.')
+        self.assertEqual(editor.textCursor().selectedText(), 'peaceful')
+        self.assertLessEqual(abs(editor.cursorRect().top() - top), 2)
+        QTest.keyClick(editor, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(editor.toPlainText(), 'The peacful waters.')
+
+    def test_dictionary_replacement_requires_selection_and_nonempty_entry(self):
+        w = self.window
+        editor = w.editor
+        panel = w.reference_panels['Dictionary']
+        editor.setPlainText('Keep this text.')
+        w.open_reference_panel('Dictionary')
+        panel.search_input.setText('replacement')
+        self.assertFalse(w.dictionary_replace_button.isEnabled())
+        w.replace_with_dictionary_word()
+        self.assertEqual(editor.toPlainText(), 'Keep this text.')
+        editor.selectAll()
+        self.assertTrue(w.dictionary_replace_button.isEnabled())
+        # Editing the entry must retain the document selection.
+        QTest.mouseClick(panel.search_input, Qt.MouseButton.LeftButton)
+        panel.search_input.selectAll()
+        QTest.keyClicks(panel.search_input, '   ')
+        self.assertEqual(editor.textCursor().selectedText(), 'Keep this text.')
+        self.assertFalse(w.dictionary_replace_button.isEnabled())
+        w.replace_with_dictionary_word()
+        self.assertEqual(editor.toPlainText(), 'Keep this text.')
+        panel.search_input.setText('  Revised  ')
+        self.assertTrue(w.dictionary_replace_button.isEnabled())
+        QTest.mouseClick(w.dictionary_replace_button, Qt.MouseButton.LeftButton)
+        self.assertEqual(editor.toPlainText(), 'Revised')
+
+    def test_ctrl_l_keeps_hovered_word_at_same_height_after_rewrapping(self):
+        w = self.window
+        editor = w.editor
+        sentence = 'A peaceful place with flowing waters and tall trees. '
+        paragraph = sentence * 8
+        for count, progressive, fraction in ((80, False, 0.2), (600, True, 0.5),
+                                             (600, True, 0.8)):
+            with self.subTest(count=count, fraction=fraction):
+                w.close_left_panel()
+                editor.setPlainText('\n'.join([paragraph] * count),
+                                    defer_presentation=progressive)
+                if fraction == 0.8:
+                    editor.moveCursor(QTextCursor.MoveOperation.End)
+                    editor.moveCursor(QTextCursor.MoveOperation.PreviousWord,
+                                      QTextCursor.MoveMode.KeepAnchor)
+                editor.setFocus()
+                QTest.qWait(30)
+                # Keep the editing caret elsewhere: Ctrl+L follows the mouse.
+                hovered = QTextCursor(editor.document().findBlockByNumber(count // 2))
+                hovered.setPosition(hovered.position() + 4 + 4 * len(sentence))
+                bar = editor.verticalScrollBar()
+                for _ in range(4):
+                    bar.setValue(bar.value() + editor.cursorRect(hovered).top()
+                                 - round(editor.viewport().height() * fraction))
+                    QTest.qWait(20)
+                self.hover_character(hovered.position())
+                top = editor.cursorRect(hovered).top()
+                width = editor.viewport().width()
+                with patch.object(w.reference_tools, 'search') as search:
+                    QTest.keyClick(editor, Qt.Key.Key_L, Qt.KeyboardModifier.ControlModifier)
+                    QTest.qWait(80)
+                    search.assert_called_once_with('peaceful')
+                self.assertLess(editor.viewport().width(), width)
+                self.assertLessEqual(abs(editor.cursorRect(hovered).top() - top), 2)
+                self.assertTrue(editor.viewport().rect().intersects(editor.cursorRect(hovered)))
+                selected = QTextCursor(hovered)
+                selected.select(QTextCursor.SelectionType.WordUnderCursor)
+                self.assertEqual(editor.textCursor().selectionStart(), selected.selectionStart())
+                self.assertEqual(editor.textCursor().selectionEnd(), selected.selectionEnd())
+                self.assertIsNone(editor._edit_view_cursor)
+                panel = w.reference_panels['Dictionary']
+                panel.search_input.setText('untroubled')
+                QTest.mouseClick(w.dictionary_replace_button, Qt.MouseButton.LeftButton)
+                QTest.qWait(30)
+                self.assertEqual(editor.textCursor().selectedText(), 'untroubled')
+                self.assertLessEqual(abs(editor.cursorRect().top() - top), 2)
+                self.assertIsNone(editor._edit_view_cursor)
+                # The anchor must stop applying once opening has settled.
+                value = bar.value()
+                bar.setValue(value + 50)
+                QTest.qWait(30)
+                self.assertEqual(bar.value(), value + 50)
 
     def test_switching_reference_and_scratchpad_preserves_notes(self):
         w = self.window
