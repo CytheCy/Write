@@ -160,6 +160,10 @@ class DocumentLayoutTests(unittest.TestCase):
                         position = editor.textCursor().position()
                         active_block = editor.highlighter.active_block
                         bar.setValue(bar.maximum() // 2)
+                        # Settle the newly visible paragraphs before measuring
+                        # the wheel delta from the rendered page.
+                        self.app.processEvents()
+                        viewport.repaint()
                         before = bar.value()
                         event = QWheelEvent(
                             QPointF(point), QPointF(editor.mapToGlobal(point)),

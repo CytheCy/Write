@@ -8,7 +8,7 @@ Write draws its table presentation separately.
 """
 from math import ceil
 
-from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, QSizeF, Qt, QTimer, Signal
 from PySide6.QtGui import (QAbstractTextDocumentLayout, QFontMetricsF, QPalette,
                           QTextFormat, QTextLayout)
 
@@ -51,6 +51,10 @@ class Heights:
 
 
 class ViewportDocumentLayout(QAbstractTextDocumentLayout):
+    # The old bottom and height delta let the view compensate for newly
+    # measured paragraphs above it without shaping the rest of the document.
+    blockHeightChanged = Signal(float, float)
+
     def __init__(self, document):
         super().__init__(document)
         self.heights = Heights([24.0])
@@ -131,11 +135,14 @@ class ViewportDocumentLayout(QAbstractTextDocumentLayout):
             layout.endLayout()
             height = y if layout.lineCount() else QFontMetricsF(self.document().defaultFont()).height()
             spacing = getattr(self.document(), '_write_spacing', block.blockFormat().bottomMargin())
+            old_height = self.heights.values[number]
+            old_bottom = self.document().documentMargin() + self.heights.prefix(number + 1)
             changed = self.heights.set(number, height + spacing)
             self.measured[number] = height
             self._measured_blocks[number] = block
             self._measured_sources[number] = source
             if changed:
+                self.blockHeightChanged.emit(old_bottom, height + spacing - old_height)
                 self._notify_size()
         margin = self.document().documentMargin()
         layout.setPosition(QPointF(margin, margin + self.heights.prefix(number)))

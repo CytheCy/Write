@@ -1,5 +1,7 @@
 # Unreleased
 
+- Preserve the visible text position when background spelling checks measure offscreen paragraphs, and keep right-click menus from revealing Markdown source at an old caret.
+
 - Keep the selected lookup word at the same screen height when closing a reference panel.
 
 - Connect Dictionary, Thesaurus, and Moby Thesaurus side panels to the WordDesk lookup services, with clickable suggestions and related words, API key file settings, and theme-aware results.

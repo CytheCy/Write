@@ -524,9 +524,12 @@ class RibbonTests(unittest.TestCase):
                 self.assertIsNone(editor._edit_view_cursor)
                 # The anchor must stop applying once opening has settled.
                 value = bar.value()
+                top_before_scroll = editor.cursorRect().top()
                 bar.setValue(value + 50)
                 QTest.qWait(30)
-                self.assertEqual(bar.value(), value + 50)
+                # Background layout may compensate the scrollbar value; the
+                # visible text must still follow the requested 50-pixel scroll.
+                self.assertLessEqual(abs(editor.cursorRect().top() - (top_before_scroll - 50)), 2)
                 # Closing must anchor the word at its current height, including
                 # after a replacement and a scroll while Dictionary is open.
                 anchor = editor.textCursor()
@@ -542,9 +545,10 @@ class RibbonTests(unittest.TestCase):
                 self.assertEqual(editor.textCursor().selectedText(), 'untroubled')
                 self.assertIsNone(editor._edit_view_cursor)
                 value = bar.value()
+                top_before_scroll = editor.cursorRect().top()
                 bar.setValue(value + 50)
                 QTest.qWait(30)
-                self.assertEqual(bar.value(), value + 50)
+                self.assertLessEqual(abs(editor.cursorRect().top() - (top_before_scroll - 50)), 2)
 
     def test_switching_reference_and_scratchpad_preserves_notes(self):
         w = self.window

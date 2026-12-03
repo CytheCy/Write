@@ -114,6 +114,121 @@ class SpellingTests(unittest.TestCase):
         finally:
             menu.deleteLater()
 
+    def test_right_click_does_not_reveal_markdown_at_dismissed_caret(self):
+        self.window.show()
+        self.app.processEvents()
+        editor = self.editor
+        for count in (80, 240):
+            with self.subTest(count=count):
+                line = '**Bold words** with *speling* and prose. ' * 9
+                editor.setPlainText('\n'.join([line] * count),
+                                    defer_presentation=count > 128)
+                self.spelling.timer.stop()
+                self.spelling.cancel_batch()
+                editor.setFocus()
+                editor.setTextCursor(QTextCursor(editor.document().firstBlock()))
+                editor.dismiss_cursor()
+                word = editor.document().find('speling',
+                                             editor.document().findBlockByNumber(count // 2).position())
+                anchor = QTextCursor(word)
+                anchor.setPosition(word.selectionStart())
+                for _ in range(4):
+                    bar = editor.verticalScrollBar()
+                    bar.setValue(bar.value() + editor.cursorRect(anchor).top() - 200)
+                    self.app.processEvents()
+                editor.viewport().repaint()
+                before = editor.cursorRect(anchor)
+                self.assertTrue(editor.viewport().rect().contains(before.center()))
+                self.assertIsNone(editor.highlighter.active_block)
+                QTest.mouseClick(editor.viewport(), Qt.MouseButton.RightButton,
+                                 pos=before.center())
+                self.app.processEvents()
+                editor.viewport().repaint()
+                self.assertIsNone(editor.highlighter.active_block)
+                self.assertEqual(editor.cursorRect(anchor), before)
+                # A subsequent normal click must still reveal source for editing.
+                QTest.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton,
+                                 pos=before.center())
+                self.assertFalse(editor._cursor_dismissed)
+                self.assertEqual(editor.highlighter.active_block, editor.textCursor().block())
+
+    def test_background_spelling_keeps_visible_word_in_place_during_popup(self):
+        self.check_background_spelling_popup(150)
+
+    def test_background_spelling_keeps_word_near_document_end_in_place(self):
+        self.check_background_spelling_popup(235)
+
+    def test_background_spelling_keeps_word_in_heading_document_in_place(self):
+        self.check_background_spelling_popup(150, '# Heading with speling words. ' * 7)
+
+    def check_background_spelling_popup(self, block_number, line=None):
+        self.window.show()
+        editor = self.editor
+        if line is None:
+            line = '**Bold words** with *speling* and prose. ' * 9
+        source = '\n'.join([line] * 240)
+        editor.setPlainText(source, defer_presentation=True)
+        self.spelling.timer.stop()
+        self.spelling.cancel_batch()
+        editor.setFocus()
+        editor.setTextCursor(QTextCursor(editor.document().firstBlock()))
+        word = editor.document().find('speling',
+                                     editor.document().findBlockByNumber(block_number).position())
+        anchor = QTextCursor(word)
+        anchor.setPosition(word.selectionStart())
+        for _ in range(4):
+            bar = editor.verticalScrollBar()
+            bar.setValue(bar.value() + editor.cursorRect(anchor).top() - 200)
+            self.app.processEvents()
+        editor.viewport().repaint()
+        before = editor.cursorRect(anchor)
+        self.assertTrue(editor.viewport().rect().contains(before.center()))
+        document = editor.document()
+        document.setModified(False)
+        undo_steps = document.availableUndoSteps()
+        caret = editor.textCursor().position()
+        layout = document.documentLayout()
+        measured_before = set(layout.measured)
+        observed = []
+        build_menu = self.spelling.context_menu
+
+        def make_menu(point):
+            menu = build_menu(point)
+
+            def scan():
+                try:
+                    # Real selection construction asks Qt to shape paragraphs
+                    # above the viewport; no scroll request is injected here.
+                    for _ in range(10000):
+                        self.spelling.process_batch()
+                        self.spelling.batch_timer.stop()
+                        editor.viewport().repaint()
+                        observed.append(editor.cursorRect(anchor).top())
+                        if self.spelling._pending_start is None:
+                            break
+                finally:
+                    menu.close()
+
+            menu.aboutToShow.connect(lambda: QTimer.singleShot(0, scan))
+            return menu
+
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, before.center(),
+                                  editor.viewport().mapToGlobal(before.center()))
+        with patch.object(self.spelling, 'context_menu', side_effect=make_menu):
+            editor.contextMenuEvent(event)
+        self.app.processEvents()
+        editor.viewport().repaint()
+        self.assertIsNone(self.spelling._pending_start)
+        self.assertTrue(set(layout.measured) - measured_before)
+        self.assertTrue(observed)
+        self.assertTrue(all(abs(top - before.top()) <= 1 for top in observed),
+                        (before.top(), min(observed), max(observed)))
+        self.assertEqual(editor.cursorRect(anchor), before)
+        self.assertEqual(editor.textCursor().position(), caret)
+        self.assertEqual(editor.toPlainText(), source)
+        self.assertFalse(document.isModified())
+        self.assertEqual(document.availableUndoSteps(), undo_steps)
+
     def test_spelling_popup_keeps_word_horizontal_position(self):
         self.window.show()
         editor = self.editor

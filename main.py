@@ -933,6 +933,11 @@ class NoteEditor(QTextEdit):
         self._edit_view_top = None
         self._edit_view_cursor = None
         self._restoring_edit_view = False
+        self._layout_scroll_delta = 0.0
+        self._restoring_layout_scroll = False
+        self._layout_scroll_timer = QTimer(self)
+        self._layout_scroll_timer.setSingleShot(True)
+        self._layout_scroll_timer.timeout.connect(self.restore_layout_scroll)
         self._edit_view_timer = QTimer(self)
         self._edit_view_timer.setSingleShot(True)
         self._edit_view_timer.timeout.connect(self.restore_edit_view)
@@ -989,8 +994,41 @@ class NoteEditor(QTextEdit):
         self.verticalScrollBar().valueChanged.connect(self.visible_region_changed)
         self.verticalScrollBar().sliderPressed.connect(
             lambda: self.restore_edit_view(finish=True))
-        self.document().documentLayout().documentSizeChanged.connect(self.update_scroll_range)
+        self.connect_document_layout(self.document().documentLayout())
         self.update_scroll_range()
+
+    def connect_document_layout(self, layout, *, disconnect=False):
+        operation = 'disconnect' if disconnect else 'connect'
+        getattr(layout.documentSizeChanged, operation)(self.update_scroll_range)
+        if isinstance(layout, ViewportDocumentLayout):
+            getattr(layout.blockHeightChanged, operation)(self.preserve_layout_scroll)
+
+    def preserve_layout_scroll(self, old_bottom, delta):
+        if self._loading_document or self._edit_view_top is not None:
+            return
+        # Background cursors (spelling, find, menus) can ask Qt to shape an
+        # offscreen paragraph. Its estimated height must not move the page.
+        if old_bottom <= self.verticalScrollBar().value() + self._layout_scroll_delta:
+            self._layout_scroll_delta += delta
+            self._layout_scroll_timer.start(0)
+
+    def restore_layout_scroll(self):
+        if self._restoring_layout_scroll or not self._layout_scroll_delta:
+            return
+        self._restoring_layout_scroll = True
+        try:
+            # Apply outside _measure: scrolling can trigger more geometry
+            # queries, and must not reenter Qt while it is resolving a cursor.
+            for _ in range(8):
+                delta = round(self._layout_scroll_delta)
+                self._layout_scroll_delta -= delta
+                if not delta:
+                    break
+                self.update_scroll_range(self.document().documentLayout().documentSize())
+                bar = self.verticalScrollBar()
+                bar.setValue(bar.value() + delta)
+        finally:
+            self._restoring_layout_scroll = False
 
     def update_scroll_range(self, *_):
         """Leave half a viewport of scroll space after the actual document."""
@@ -1024,6 +1062,7 @@ class NoteEditor(QTextEdit):
 
     def preserve_view_at(self, cursor):
         """Keep a source position at its current height through a layout change."""
+        self.restore_layout_scroll()
         self.restore_edit_view(finish=True)
         self._edit_view_top = self.cursorRect(cursor).top()
         self._edit_view_cursor = QTextCursor(cursor)
@@ -1069,6 +1108,10 @@ class NoteEditor(QTextEdit):
             self.remember_cursor_view()
 
     def visible_region_changed(self, *_):
+        if not self._restoring_layout_scroll:
+            # User scrolling or caret navigation establishes a new viewport.
+            self._layout_scroll_delta = 0.0
+            self._layout_scroll_timer.stop()
         if self._loading_document or self._layout_batch_depth or self._highlighting_visible:
             return
         self.highlight_visible_blocks()
@@ -1189,7 +1232,7 @@ class NoteEditor(QTextEdit):
         removed = old_document.characterCount() - 1
         self.documentAboutToChange.emit()
         old_document.contentsChange.disconnect(self.on_contents_change)
-        old_document.documentLayout().documentSizeChanged.disconnect(self.update_scroll_range)
+        self.connect_document_layout(old_document.documentLayout(), disconnect=True)
         self.reset_document_state()
         self._loading_document = True
         self._defer_tables = defer_presentation
@@ -1251,7 +1294,7 @@ class NoteEditor(QTextEdit):
         old_document.setParent(None)
         self.setDocument(document)
         self._active_document = document
-        document.documentLayout().documentSizeChanged.connect(self.update_scroll_range)
+        self.connect_document_layout(document.documentLayout())
         old_document.setParent(self)
         document.contentsChange.connect(self.on_contents_change)
         document.modificationChanged.connect(self.modificationChanged)
@@ -1289,7 +1332,7 @@ class NoteEditor(QTextEdit):
         self.documentAboutToChange.emit()
         old.contentsChange.disconnect(self.on_contents_change)
         old.modificationChanged.disconnect(self.modificationChanged)
-        old.documentLayout().documentSizeChanged.disconnect(self.update_scroll_range)
+        self.connect_document_layout(old.documentLayout(), disconnect=True)
         self.reset_document_state()
         self._loading_document = True
         old.setParent(None)
@@ -1308,7 +1351,7 @@ class NoteEditor(QTextEdit):
         self.highlighter = document._write_highlighter
         document.contentsChange.connect(self.on_contents_change)
         document.modificationChanged.connect(self.modificationChanged)
-        document.documentLayout().documentSizeChanged.connect(self.update_scroll_range)
+        self.connect_document_layout(document.documentLayout())
         for name, value in getattr(document, '_write_presentation', {}).items():
             setattr(self, name, value)
         # Widths are view-dependent; cell documents and source formats survive.
@@ -1322,6 +1365,8 @@ class NoteEditor(QTextEdit):
 
     def reset_document_state(self):
         """Release presentation state before Qt removes the old paragraphs."""
+        self._layout_scroll_timer.stop()
+        self._layout_scroll_delta = 0.0
         self._edit_view_timer.stop()
         self._edit_view_top = None
         self._edit_view_cursor = None
@@ -1583,6 +1628,13 @@ class NoteEditor(QTextEdit):
             self.viewport().update()
 
     def keyPressEvent(self, event):  # noqa: N802 (Qt API)
+        if (event.key() not in (Qt.Key.Key_Control, Qt.Key.Key_Shift,
+                                Qt.Key.Key_Alt, Qt.Key.Key_Meta)
+                and not event.modifiers() & (Qt.KeyboardModifier.ControlModifier
+                                             | Qt.KeyboardModifier.AltModifier
+                                             | Qt.KeyboardModifier.MetaModifier)):
+            self.resume_cursor()
+        self.restore_layout_scroll()
         self.restore_edit_view(finish=True)
         self.remember_cursor_view()
         if (getattr(self, 'highlighter', None) is not None
@@ -1679,10 +1731,12 @@ class NoteEditor(QTextEdit):
         return True
 
     def paintEvent(self, event):  # noqa: N802 (Qt API)
+        self.restore_layout_scroll()
         self.highlight_visible_blocks()
         if self._code_update_timer.isActive():
             self.flush_panel_update()
         self.restore_edit_view()
+        self.restore_layout_scroll()
         super().paintEvent(event)
         highlighter = getattr(self, 'highlighter', None)
         if highlighter is None or not highlighter.enabled:
@@ -1842,6 +1896,7 @@ class NoteEditor(QTextEdit):
         return super().event(event)
 
     def wheelEvent(self, event):  # noqa: N802 (Qt API)
+        self.restore_layout_scroll()
         self.restore_edit_view(finish=True)
         # Some trackpads deliver pixel movement without an angle delta, which
         # QTextEdit ignores. Scroll the viewport directly for those events.
@@ -1926,6 +1981,13 @@ class NoteEditor(QTextEdit):
 
     def focusInEvent(self, event):  # noqa: N802 (Qt API)
         super().focusInEvent(event)
+        # Inspecting a word must not reveal Markdown source at an old caret.
+        # That can rewrap a paragraph anywhere above the word being inspected.
+        if (event.reason() != Qt.FocusReason.PopupFocusReason
+                and not QApplication.mouseButtons() & Qt.MouseButton.RightButton):
+            self.resume_cursor()
+
+    def resume_cursor(self):
         if self._cursor_dismissed:
             self._cursor_dismissed = False
             highlighter = getattr(self, 'highlighter', None)
@@ -1933,6 +1995,7 @@ class NoteEditor(QTextEdit):
                 highlighter.update_active_block()
 
     def mousePressEvent(self, event):  # noqa: N802 (Qt API)
+        self.restore_layout_scroll()
         self.restore_edit_view(finish=True)
         horizontal = self.horizontalScrollBar().value()
         self._copy_pressed_panel = None
@@ -1952,7 +2015,13 @@ class NoteEditor(QTextEdit):
             url = self.web_link_at_position(event.position())
             if url:
                 self._pressed_link = (url, event.position())
+        if event.button() == Qt.MouseButton.LeftButton:
+            # Let cursorPositionChanged reveal the clicked block, rather than
+            # revealing the old caret's block before Qt performs hit testing.
+            self._cursor_dismissed = False
         super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.update_active_highlighter()
         if event.button() == Qt.MouseButton.RightButton:
             self.horizontalScrollBar().setValue(horizontal)
         block = self.textCursor().block()
@@ -2046,6 +2115,7 @@ class NoteEditor(QTextEdit):
         self.update_page_margins()
 
     def contextMenuEvent(self, event):  # noqa: N802
+        self.restore_layout_scroll()
         # Popup focus/caret visibility handling can scroll to the editing caret,
         # which may be far from the word under the mouse. Keep the horizontal
         # viewport fixed for the whole popup, including its nested event loop.
