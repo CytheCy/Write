@@ -116,7 +116,7 @@ You can also open the panel and write notes to create the block when saving. Pla
 
 Click the **Dictionary** (A–Z), **Thesaurus**, or **Moby Thesaurus** (whale) ribbon icon to open its panel on the left. Click the same icon again to close the panel, or click another reference icon to switch panels. You can also use the panel’s close button. If text is selected in your document, opening a panel automatically searches for that text in all three sources. You can also enter a word and press **Enter** or **Search** to look it up in all three sources, then switch panels to compare results. Dictionary shows Merriam-Webster Collegiate definitions, pronunciation, examples, and word history. Thesaurus shows meanings, synonyms, and antonyms. Moby Thesaurus shows its full list of related words without an API key. Click a suggestion or related word to search again.
 
-Hover over a word in the document and press **Ctrl+L** to select it, open Dictionary, and search for that word. The hovered word stays at the same height as the document rewraps to make room for the panel. Hovering over empty space does nothing.
+Hover over a word in the document and press **Ctrl+L** to select it, open Dictionary, and search for that word. The hovered word stays at the same height as the document rewraps when opening or closing the panel. Hovering over empty space does nothing.
 
 To correct a word, choose a dictionary suggestion or edit the word entry box, then click the arrow icon to the right of **Dictionary**. It replaces the selected document text with the word in the entry box. The replacement stays selected and can be undone with **Ctrl+Z**.
 

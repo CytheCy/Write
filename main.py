@@ -1934,6 +1934,7 @@ class NoteEditor(QTextEdit):
 
     def mousePressEvent(self, event):  # noqa: N802 (Qt API)
         self.restore_edit_view(finish=True)
+        horizontal = self.horizontalScrollBar().value()
         self._copy_pressed_panel = None
         self._pressed_link = None
         if (event.button() == Qt.MouseButton.LeftButton
@@ -1952,6 +1953,8 @@ class NoteEditor(QTextEdit):
             if url:
                 self._pressed_link = (url, event.position())
         super().mousePressEvent(event)
+        if event.button() == Qt.MouseButton.RightButton:
+            self.horizontalScrollBar().setValue(horizontal)
         block = self.textCursor().block()
         if block.userState() in (2, 3, 4):
             self._table_edit_position = block.position()
@@ -2043,11 +2046,28 @@ class NoteEditor(QTextEdit):
         self.update_page_margins()
 
     def contextMenuEvent(self, event):  # noqa: N802
-        if not hasattr(self, 'spelling'):
-            return super().contextMenuEvent(event)
-        menu = self.spelling.context_menu(event.pos())
-        menu.exec(event.globalPos())
-        menu.deleteLater()
+        # Popup focus/caret visibility handling can scroll to the editing caret,
+        # which may be far from the word under the mouse. Keep the horizontal
+        # viewport fixed for the whole popup, including its nested event loop.
+        bar = self.horizontalScrollBar()
+        horizontal = bar.value()
+
+        def restore_horizontal(_):
+            if bar.value() != horizontal:
+                bar.setValue(horizontal)
+
+        bar.valueChanged.connect(restore_horizontal)
+        try:
+            if not hasattr(self, 'spelling'):
+                return super().contextMenuEvent(event)
+            menu = self.spelling.context_menu(event.pos())
+            try:
+                menu.exec(event.globalPos())
+            finally:
+                menu.deleteLater()
+        finally:
+            bar.valueChanged.disconnect(restore_horizontal)
+            bar.setValue(horizontal)
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
@@ -4428,6 +4448,12 @@ class MainWindow(QMainWindow):
         self.update_left_panel_buttons(panel)
 
     def close_left_panel(self):
+        if (self.left_panels.isVisible()
+                and self.left_panels.currentWidget() in self.reference_panels.values()):
+            anchor = self.editor.textCursor()
+            anchor.setPosition(anchor.selectionStart())
+            if self.editor.viewport().rect().intersects(self.editor.cursorRect(anchor)):
+                self.editor.preserve_view_at(anchor)
         self.update_left_panel_buttons()
         self.left_panels.hide()
         self.editor.setFocus()

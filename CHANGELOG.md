@@ -1,5 +1,7 @@
 # Unreleased
 
+- Keep the selected lookup word at the same screen height when closing a reference panel.
+
 - Connect Dictionary, Thesaurus, and Moby Thesaurus side panels to the WordDesk lookup services, with clickable suggestions and related words, API key file settings, and theme-aware results.
 
 # Write v1.0.7

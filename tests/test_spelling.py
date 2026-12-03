@@ -3,10 +3,12 @@ import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from PySide6.QtCore import QSettings
-from PySide6.QtGui import QTextCursor
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtGui import QContextMenuEvent, QTextCursor
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QTextEdit
 
 from main import MainWindow
 from spelling import prose_words
@@ -111,6 +113,71 @@ class SpellingTests(unittest.TestCase):
             self.assertEqual(self.editor.toPlainText(), 'speling and spelling')
         finally:
             menu.deleteLater()
+
+    def test_spelling_popup_keeps_word_horizontal_position(self):
+        self.window.show()
+        editor = self.editor
+        # Give Qt room to scroll horizontally, with the editing caret away
+        # from the misspelled word being right-clicked.
+        editor.setLineWrapMode(QTextEdit.LineWrapMode.FixedPixelWidth)
+        editor.setLineWrapColumnOrWidth(3000)
+        source = 'hello ' * 8 + 'speling ' + 'world ' * 100
+        build_menu = self.spelling.context_menu
+        for horizontal, correct in ((0, False), (100, True)):
+            with self.subTest(horizontal=horizontal, correct=correct):
+                editor.setPlainText(source)
+                editor.moveCursor(QTextCursor.MoveOperation.End)
+                self.app.processEvents()
+                editor.horizontalScrollBar().setValue(horizontal)
+                clicked = QTextCursor(editor.document())
+                clicked.setPosition(source.index('speling') + 3)
+                before = editor.cursorRect(clicked).left()
+                caret = editor.textCursor().position()
+                position = editor.cursorRect(clicked).center()
+                self.assertTrue(editor.viewport().rect().contains(position))
+                self.assertGreater(editor.horizontalScrollBar().maximum(), horizontal)
+                observed = []
+
+                def make_menu(point):
+                    menu = build_menu(point)
+
+                    def interact():
+                        try:
+                            # Exercise the visibility request made by native
+                            # focus handling while a popup owns focus.
+                            editor.ensureCursorVisible()
+                            observed.append(editor.cursorRect(clicked).left())
+                            observed.append(editor.textCursor().position())
+                            if correct:
+                                next(a for a in menu.actions()
+                                     if a.text() == 'spelling').trigger()
+                        finally:
+                            menu.close()
+
+                    menu.aboutToShow.connect(lambda: QTimer.singleShot(0, interact))
+                    return menu
+
+                QTest.mouseClick(editor.viewport(), Qt.MouseButton.RightButton, pos=position)
+                self.assertEqual(editor.cursorRect(clicked).left(), before)
+                event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, position,
+                                          editor.viewport().mapToGlobal(position))
+                with patch.object(self.spelling, 'context_menu', side_effect=make_menu):
+                    editor.contextMenuEvent(event)
+                self.app.processEvents()
+                self.assertEqual(observed, [before, caret])
+                # Replacement moves live cursors to the end of inserted text.
+                clicked.setPosition(source.index('speling') + 3)
+                self.assertEqual(editor.cursorRect(clicked).left(), before)
+                self.assertEqual(editor.horizontalScrollBar().value(), horizontal)
+                self.assertEqual(editor.toPlainText(),
+                                 source.replace('speling', 'spelling') if correct else source)
+                if correct:
+                    editor.undo()
+                    self.assertEqual(editor.toPlainText(), source)
+                # Closing the menu releases the guard for normal navigation.
+                editor.moveCursor(QTextCursor.MoveOperation.End)
+                editor.ensureCursorVisible()
+                self.assertGreater(editor.horizontalScrollBar().value(), horizontal)
 
 
 if __name__ == '__main__':
