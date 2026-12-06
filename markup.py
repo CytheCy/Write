@@ -409,6 +409,11 @@ class MarkupController(QObject):
                 if start <= position < end:
                     cursor = QTextCursor(block)
                     cursor.setPosition(block.position() + start)
+                    # Follow the replacement's start rather than the old caret
+                    # or the end of a longer replacement that wraps below it.
+                    anchor = QTextCursor(cursor)
+                    anchor.setKeepPositionOnInsert(True)
+                    self.editor.preserve_view_at(anchor)
                     cursor.setPosition(block.position() + end, QTextCursor.MoveMode.KeepAnchor)
                     cursor.beginEditBlock()
                     cursor.insertText(replacement)

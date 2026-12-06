@@ -140,6 +140,56 @@ class MarkupTests(unittest.TestCase):
         self.assertEqual([s.cursor.selectedText() for s in self.colored_ranges()],
                          ['woman', 'Woman'])
 
+    def test_ctrl_click_keeps_replacement_at_same_height(self):
+        editor = self.window.editor
+        sentence = 'A woman friend walks beside the flowing water. '
+        paragraph = sentence * 8
+        for count, replacement, fraction in ((80, 'pal', 0.2),
+                                             (600, 'a very dear companion ' * 8, 0.8),
+                                             (600, '', 0.5)):
+            with self.subTest(count=count, replacement=replacement):
+                self.path.write_text(f'woman friend|{replacement}\n')
+                self.controller.reload()
+                source = '\n'.join([paragraph] * count)
+                editor.setPlainText(source, defer_presentation=count > 128)
+                # Start with the caret outside the hovered paragraph.
+                editor.moveCursor(QTextCursor.MoveOperation.Start)
+                editor.setFocus()
+                QTest.qWait(30)
+                anchor = QTextCursor(editor.document().findBlockByNumber(count // 2))
+                anchor.setPosition(anchor.position() + 2 + 4 * len(sentence))
+                anchor.setKeepPositionOnInsert(True)
+                bar = editor.verticalScrollBar()
+                for _ in range(4):
+                    bar.setValue(bar.value() + editor.cursorRect(anchor).top()
+                                 - round(editor.viewport().height() * fraction))
+                    QTest.qWait(20)
+                # A visible caret on a different line used to anchor the edit
+                # to that line's height, pulling the clicked phrase toward it.
+                caret = QTextCursor(anchor)
+                caret.setPosition(anchor.position() - len(sentence))
+                editor.setTextCursor(caret)
+                QTest.qWait(30)
+                top = editor.cursorRect(anchor).top()
+                position = anchor.position()
+                hit = QTextCursor(anchor)
+                hit.setPosition(position + 2)
+                QTest.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton,
+                                 Qt.KeyboardModifier.ControlModifier,
+                                 editor.cursorRect(hit).center())
+                QTest.qWait(80)
+                self.assertEqual(editor.toPlainText(),
+                                 source[:position] + replacement + source[position + 12:])
+                self.assertLessEqual(abs(editor.cursorRect(anchor).top() - top), 2)
+                self.assertIsNone(editor._edit_view_cursor)
+                # Releasing the temporary anchor must allow normal scrolling.
+                top = editor.cursorRect(anchor).top()
+                bar.setValue(bar.value() + 50)
+                QTest.qWait(30)
+                self.assertLessEqual(abs(editor.cursorRect(anchor).top() - (top - 50)), 2)
+                editor.undo()
+                self.assertEqual(editor.toPlainText(), source)
+
     def test_edited_word_is_rechecked_before_ctrl_click(self):
         editor = self.window.editor
         editor.setPlainText('woman ')
