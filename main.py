@@ -93,7 +93,7 @@ from markup import MarkupController
 from viewport_layout import ViewportDocumentLayout
 from settings_ui import SettingsDialog
 from app_settings import ProjectSettings
-from ai_requests import AIPanel
+from ai_requests import AIPanel, AlternativeSentencesDialog
 from kokoro_tts.footer import KokoroFooter
 
 
@@ -909,6 +909,7 @@ def dispose_editor_document(document):
 
 
 class NoteEditor(QTextEdit):
+    alternativeSentencesRequested = Signal(object)
     files_dropped = Signal(list)
     sourceChanged = Signal()
     modificationChanged = Signal(bool)
@@ -2116,6 +2117,9 @@ class NoteEditor(QTextEdit):
 
     def contextMenuEvent(self, event):  # noqa: N802
         self.restore_layout_scroll()
+        selection = QTextCursor(self.textCursor())
+        alternative_action = None
+        chosen = None
         # Popup focus/caret visibility handling can scroll to the editing caret,
         # which may be far from the word under the mouse. Keep the horizontal
         # viewport fixed for the whole popup, including its nested event loop.
@@ -2128,16 +2132,20 @@ class NoteEditor(QTextEdit):
 
         bar.valueChanged.connect(restore_horizontal)
         try:
-            if not hasattr(self, 'spelling'):
-                return super().contextMenuEvent(event)
-            menu = self.spelling.context_menu(event.pos())
+            menu = (self.spelling.context_menu(event.pos()) if hasattr(self, 'spelling')
+                    else self.createStandardContextMenu(event.pos()))
+            if selection.selectedText().strip() and not self.isReadOnly():
+                menu.addSeparator()
+                alternative_action = menu.addAction('Alternative Sentences')
             try:
-                menu.exec(event.globalPos())
+                chosen = menu.exec(event.globalPos())
             finally:
                 menu.deleteLater()
         finally:
             bar.valueChanged.disconnect(restore_horizontal)
             bar.setValue(horizontal)
+        if alternative_action is not None and chosen == alternative_action:
+            self.alternativeSentencesRequested.emit(selection)
 
     def resizeEvent(self, event):  # noqa: N802
         super().resizeEvent(event)
@@ -2724,6 +2732,7 @@ class MainWindow(QMainWindow):
             reference_layout.insertLayout(0, header)
             self.left_panels.addWidget(panel)
         self.ai_panel = AIPanel(self, BoxIconButton)
+        self.editor.alternativeSentencesRequested.connect(self.show_alternative_sentences)
         self.left_panels.addWidget(self.ai_panel)
         self.workspace_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.workspace_splitter.setChildrenCollapsible(False)
@@ -5325,6 +5334,13 @@ class MainWindow(QMainWindow):
         count = self.editor.source_stats.word_count
         self.tts_minutes_label.setText(f"TTS Minutes: {count / 150:.1f}")
         self.count_label.setText(f"{count} word{'s' if count != 1 else ''}")
+
+    def show_alternative_sentences(self, cursor):
+        dialog = AlternativeSentencesDialog(self, cursor)
+        try:
+            dialog.exec()
+        finally:
+            dialog.deleteLater()
 
     def closeEvent(self, event):  # noqa: N802
         if getattr(self, "_updating", False) or self.confirm_close_tabs():

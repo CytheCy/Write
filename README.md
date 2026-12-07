@@ -128,6 +128,8 @@ Attachments support UTF-8 text, Markdown, CSV, JSON, HTML, XML, DOCX, PDF, PNG, 
 
 The answer appears in the panel's editable **Result** window. Click **Paste above selected** to insert it immediately before the original passage, separated by a blank line. The passage stays intact, and the insertion can be undone in one step. If you have switched documents or changed the original passage, return to the original document or run a new request before inserting. Additional session attachments and results are kept for the current session only.
 
+Select a phrase or one or more sentences and right-click **Alternative Sentences** to generate three varied rewrites using your **Settings → AI** connection. The alternatives aim to improve clarity and flow while preserving meaning. Click a choice to replace the selected text, or **Try again** for new wording. **Cancel** leaves your text intact. Replacement can be undone with **Ctrl+Z**; if the original passage changes while the request runs, it will not be replaced.
+
 Click the **Tools** icon above Settings for **Find** (**Ctrl+F**), **Replace** (**Ctrl+R**), **Insert Template**, **Reload Document**, and the text cleanup commands.
 
 Use **Tools → Insert Template** to choose a file from `.app/templates` in your Project folder. Click **Insert** or double-click a filename to insert its UTF-8 text at the cursor in the active document, replacing any selected text. Undo restores the previous text in one step.

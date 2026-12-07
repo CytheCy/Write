@@ -10,17 +10,26 @@ import time
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QTextCursor
+from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtGui import QContextMenuEvent, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QListWidgetItem, QPushButton
 
 from ai_requests import (AIPanel, RequestDialog, REQUEST_ATTACHMENTS_ROLE,
-                         build_payload, response_text)
+                         AlternativeSentencesDialog, ALTERNATIVES_PROMPT,
+                         build_payload, parse_alternatives, response_text)
 from main import BoxIconButton, MainWindow
 
 
 class PayloadTests(unittest.TestCase):
+    def test_alternatives_require_three_distinct_strings(self):
+        self.assertEqual(parse_alternatives('```json\n["One", "Two", "Three"]\n```'),
+                         ['One', 'Two', 'Three'])
+        for text in ('Not JSON', '{}', '["One", "Two"]', '["One", "One", "Two"]',
+                     '["One", "Two", " "]', '["One", "Two", 3]'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                parse_alternatives(text)
+
     def test_instructions_target_and_attachments_are_distinct(self):
         with tempfile.TemporaryDirectory() as folder:
             text = Path(folder) / 'facts.md'
@@ -360,3 +369,137 @@ class AITests(unittest.TestCase):
         self.panel.run_request(self.panel.requests.item(0))
         self.assertIsNone(self.panel.reply)
         self.assertIn('Settings', self.panel.status.text())
+
+    def alternatives(self):
+        dialog = AlternativeSentencesDialog(self.window, self.window.editor.textCursor())
+        self.addCleanup(dialog.deleteLater)
+        dialog.show()
+        dialog.generate()
+        self.panel = dialog
+        return dialog
+
+    def test_alternatives_delivery_click_replaces_only_selection_and_undo(self):
+        choices = ['A clearer passage', 'A smoother passage', 'A more concise passage']
+        received = self.serve(response={'choices': [{'message': {'content': json.dumps(choices)}}]})
+        dialog = self.alternatives()
+        self.finish()
+        self.assertEqual(len(dialog.choice_buttons), 3, dialog.status.text())
+        self.assertEqual(received[0][2]['messages'][0]['content'], ALTERNATIVES_PROMPT)
+        self.assertEqual(received[0][2]['messages'][1]['content'],
+                         'Selected document text (the material to work on):\nSelected passage')
+        QTest.mouseClick(dialog.choice_buttons[1], Qt.MouseButton.LeftButton)
+        self.assertEqual(self.window.editor.toPlainText(), 'Before\nA smoother passage\nAfter')
+        self.window.editor.undo()
+        self.assertEqual(self.window.editor.toPlainText(), 'Before\nSelected passage\nAfter')
+
+    def test_alternatives_reject_changed_target(self):
+        self.serve(response={'choices': [{'message': {'content': '["One", "Two", "Three"]'}}]})
+        dialog = self.alternatives()
+        self.finish()
+        QTextCursor(dialog.cursor).insertText('Changed passage')
+        dialog.choice_buttons[0].click()
+        self.assertEqual(self.window.editor.toPlainText(), 'Before\nChanged passage\nAfter')
+        self.assertIn('original selection changed', dialog.status.text())
+
+    def test_alternatives_track_edits_before_selection(self):
+        self.serve(response={'choices': [{'message': {'content': '["One", "Two", "Three"]'}}]})
+        dialog = self.alternatives()
+        self.finish()
+        QTextCursor(self.window.editor.document()).insertText('Earlier\n')
+        dialog.choice_buttons[0].click()
+        self.assertEqual(self.window.editor.toPlainText(), 'Earlier\nBefore\nOne\nAfter')
+
+    def test_alternatives_invalid_response_and_cancel(self):
+        self.serve(response={'choices': [{'message': {'content': 'Not three choices'}}]})
+        dialog = self.alternatives()
+        self.finish()
+        self.assertEqual(dialog.choice_buttons, [])
+        self.assertIn('Try again', dialog.status.text())
+        self.assertTrue(dialog.retry.isEnabled())
+        dialog.generate()
+        dialog.reject()
+        QTest.qWait(100)
+        self.assertIsNone(dialog.reply)
+        self.assertEqual(dialog.choice_buttons, [])
+        self.assertFalse(dialog.timeout.isActive())
+
+    def test_alternatives_for_phrase_preserve_unicode_and_boundary_spaces(self):
+        self.window.editor.setPlainText('An 😀 example of awkward wording here.')
+        cursor = self.window.editor.textCursor()
+        cursor.setPosition(16)
+        cursor.setPosition(33, QTextCursor.MoveMode.KeepAnchor)
+        self.window.editor.setTextCursor(cursor)
+        self.assertEqual(cursor.selectedText(), ' awkward wording ')
+        self.serve(response={'choices': [{'message': {'content':
+                   '["clear phrasing", "natural wording", "smooth prose"]'}}]})
+        dialog = self.alternatives()
+        self.finish()
+        dialog.choice_buttons[0].click()
+        self.assertEqual(self.window.editor.toPlainText(), 'An 😀 example of clear phrasing here.')
+
+    def test_alternatives_do_not_replace_in_another_document(self):
+        self.serve(response={'choices': [{'message': {'content': '["One", "Two", "Three"]'}}]})
+        dialog = self.alternatives()
+        self.finish()
+        self.window.new_file()
+        self.window.editor.setPlainText('Other tab')
+        dialog.choice_buttons[0].click()
+        self.assertEqual(self.window.editor.toPlainText(), 'Other tab')
+        self.window.activate_tab(0)
+        dialog.choice_buttons[0].click()
+        self.assertEqual(self.window.editor.toPlainText(), 'Before\nOne\nAfter')
+
+    def test_alternatives_require_configuration_and_timeout_allows_retry(self):
+        self.window.settings.setValue('ai/key_file', '')
+        dialog = self.alternatives()
+        self.assertIsNone(dialog.reply)
+        self.assertIn('Settings → AI', dialog.status.text())
+        QTest.qWait(10)
+        self.window.settings.setValue('ai/key_file', str(self.key))
+        self.serve(delay=.15)
+        dialog.generate()
+        dialog.timed_out()
+        QTest.qWait(200)
+        self.assertIsNone(dialog.reply)
+        self.assertEqual(dialog.choice_buttons, [])
+        self.assertTrue(dialog.retry.isEnabled())
+        self.assertIn('timed out', dialog.status.text())
+
+    def test_selection_context_menu_offers_alternatives(self):
+        editor = self.window.editor
+        editor.alternativeSentencesRequested.disconnect(self.window.show_alternative_sentences)
+        captured = []
+        editor.alternativeSentencesRequested.connect(captured.append)
+        position = editor.cursorRect().center()
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, position,
+                                  editor.viewport().mapToGlobal(position))
+        expected = editor.textCursor().selectedText()
+
+        build_menu = editor.spelling.context_menu
+
+        def choose(position):
+            menu = build_menu(position)
+            def activate():
+                action = next(action for action in menu.actions()
+                              if action.text() == 'Alternative Sentences')
+                menu.setActiveAction(action)
+                QTest.keyClick(menu, Qt.Key.Key_Return)
+            menu.aboutToShow.connect(lambda: QTimer.singleShot(0, activate))
+            return menu
+
+        with patch.object(editor.spelling, 'context_menu', side_effect=choose):
+            editor.contextMenuEvent(event)
+        self.assertEqual(captured[0].selectedText(), expected)
+        self.assertEqual(editor.textCursor().selectedText(), expected)
+        cursor = editor.textCursor()
+        cursor.clearSelection()
+        editor.setTextCursor(cursor)
+
+        def no_selection(position):
+            menu = build_menu(position)
+            self.assertNotIn('Alternative Sentences', [action.text() for action in menu.actions()])
+            menu.aboutToShow.connect(lambda: QTimer.singleShot(0, menu.close))
+            return menu
+
+        with patch.object(editor.spelling, 'context_menu', side_effect=no_selection):
+            editor.contextMenuEvent(event)
