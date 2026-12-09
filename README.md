@@ -60,6 +60,8 @@ python3 main.py [note.md]
 
 Use **File → Open…** to open a note, or drag files onto the editor. Each note opens in a tab on the top row between File and the window controls. Click a tab to switch documents; each keeps its edits, undo history, selection, scroll position, and scratchpad. Opening an already open file selects its tab. Close a tab with its × button or **Ctrl+W**; unsaved changes prompt you to save, discard, or cancel. **Ctrl+Tab** and **Ctrl+Shift+Tab** cycle through tabs.
 
+In the Project Tree, hover over or select a folder (or the project name) to reveal its **+** button. Click **+** to name and open a new Markdown file in that folder. The `.md` extension is added automatically; existing files are never overwritten.
+
 Markdown source stays directly editable while headings, emphasis, code, links, lists, and quotes receive visual styling. Heading `#` markers stay hidden until you click or move the cursor onto that line, and hide again when you leave it. Empty headings keep their `#` visible.
 
 On launch, Write reopens the last file you opened or saved. Opening a note through your file manager opens that note instead.

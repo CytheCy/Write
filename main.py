@@ -20,7 +20,7 @@ from shiboken6 import isValid
 
 from PySide6.QtCore import (
     QAbstractAnimation, QByteArray, QCoreApplication, QEasingCurve, QEvent, QEventLoop,
-    QFile, QModelIndex, QObject, QPoint, QRect, QRectF, QSaveFile, QSettings, Qt, QTimer, QUrl, QVariantAnimation, Signal, Slot,
+    QFile, QModelIndex, QPersistentModelIndex, QObject, QPoint, QRect, QRectF, QSaveFile, QSettings, Qt, QTimer, QUrl, QVariantAnimation, Signal, Slot,
 )
 from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 from PySide6.QtGui import (
@@ -55,6 +55,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -224,7 +225,82 @@ def project_tree_icon(name: str, color: str, width: int, height: int, ratio: flo
     return QIcon(pixmap)
 
 
+class ProjectTreeView(QTreeView):
+    newFileRequested = Signal(QModelIndex)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._new_file_pressed = QPersistentModelIndex()
+        self.setMouseTracking(True)
+
+    def new_file_rect(self, index):
+        if not index.isValid() or not self.model().isDir(index):
+            return QRect()
+        row = self.visualRect(index)
+        size = max(24, self.fontMetrics().height() + 8)
+        return QRect(row.right() - size + 1, row.top(), size, row.height())
+
+    def mousePressEvent(self, event):  # noqa: N802
+        index = self.indexAt(event.position().toPoint())
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self.new_file_rect(index).contains(event.position().toPoint())):
+            self._new_file_pressed = QPersistentModelIndex(index)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):  # noqa: N802
+        if event.button() == Qt.MouseButton.LeftButton and self._new_file_pressed.isValid():
+            index = QModelIndex(self._new_file_pressed)
+            self._new_file_pressed = QPersistentModelIndex()
+            if self.new_file_rect(index).contains(event.position().toPoint()):
+                self.newFileRequested.emit(index)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event):  # noqa: N802
+        index = self.indexAt(event.position().toPoint())
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self.new_file_rect(index).contains(event.position().toPoint())):
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+
 class ProjectTreeDelegate(QStyledItemDelegate):
+    def sizeHint(self, option, index):  # noqa: N802
+        size = super().sizeHint(option, index)
+        if index.model().isDir(index):
+            size.setHeight(max(size.height(), option.fontMetrics.height() + 8, 24))
+            size.setWidth(size.width() + max(24, option.fontMetrics.height() + 8))
+        return size
+
+    def paint(self, painter, option, index):
+        button = self.parent().new_file_rect(index)
+        if button.isEmpty():
+            super().paint(painter, option, index)
+            return
+        # Keep long folder names clear of the add button.
+        label = QStyleOptionViewItem(option)
+        label.rect.setRight(button.left() - 1)
+        super().paint(painter, label, index)
+        painter.save()
+        selected = option.state & QStyle.StateFlag.State_Selected
+        role = QPalette.ColorRole.HighlightedText if selected else QPalette.ColorRole.Text
+        if selected:
+            painter.fillRect(button, option.palette.brush(QPalette.ColorRole.Highlight))
+        if selected or option.state & QStyle.StateFlag.State_MouseOver:
+            boxicon('plus', option.palette.color(role).name()).render(
+                painter, QRectF(button.center().x() - 8, button.center().y() - 8, 16, 16))
+        painter.restore()
+
+    def helpEvent(self, event, view, option, index):  # noqa: N802
+        if view.new_file_rect(index).contains(event.pos()):
+            QToolTip.showText(event.globalPos(), 'New Markdown file in this folder', view)
+            return True
+        return super().helpEvent(event, view, option, index)
+
     def initStyleOption(self, option, index):  # noqa: N802 (Qt API)
         super().initStyleOption(option, index)
         model = index.model()
@@ -3347,13 +3423,28 @@ class MainWindow(QMainWindow):
         self.project_panel.setObjectName("projectPanel")
         layout = QVBoxLayout(self.project_panel)
         layout.setContentsMargins(10, 12, 10, 10)
-        header = QHBoxLayout()
+        self.project_header = QWidget()
+        self._project_root_selected = False
+        header = QHBoxLayout(self.project_header)
+        header.setContentsMargins(0, 0, 0, 0)
         self.project_root_label = QLabel()
         self.project_root_label.setWordWrap(True)
         font = self.project_root_label.font()
         font.setPointSizeF(font.pointSizeF() + 2)
         self.project_root_label.setFont(font)
         header.addWidget(self.project_root_label, 1)
+        self.new_project_file_button = BoxIconButton("plus", self.project_panel)
+        self.new_project_file_button.setFixedSize(30, 30)
+        self.new_project_file_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.new_project_file_button.setToolTip("New Markdown file in project folder")
+        self.new_project_file_button.setAccessibleName("New Markdown file in project folder")
+        policy = self.new_project_file_button.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.new_project_file_button.setSizePolicy(policy)
+        self.new_project_file_button.hide()
+        self.new_project_file_button.clicked.connect(
+            lambda: self.create_project_file(self.project_tree_path))
+        header.addWidget(self.new_project_file_button)
         self.collapse_project_tree_button = BoxIconButton("list-collapse", self.project_panel)
         self.collapse_project_tree_button.setFixedSize(30, 30)
         self.collapse_project_tree_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -3361,15 +3452,19 @@ class MainWindow(QMainWindow):
         self.collapse_project_tree_button.setToolTip("Collapse all folders")
         self.collapse_project_tree_button.setAccessibleName("Collapse all folders")
         header.addWidget(self.collapse_project_tree_button)
-        layout.addLayout(header)
+        layout.addWidget(self.project_header)
         self.project_model = ProjectFileSystemModel(self)
         self.project_model.setReadOnly(True)
-        self.project_tree = QTreeView()
+        self.project_tree = ProjectTreeView()
         self.project_tree.setObjectName("projectTree")
         self.project_tree.setAccessibleName("Project files")
         self.project_tree.setModel(self.project_model)
         self.project_tree.setItemDelegate(ProjectTreeDelegate(self.project_tree))
         self.project_tree.setHeaderHidden(True)
+        self.project_tree.selectionModel().selectionChanged.connect(
+            lambda selected, _deselected: self.deselect_project_root() if not selected.isEmpty() else None)
+        self.project_tree.newFileRequested.connect(
+            lambda index: self.create_project_file(Path(self.project_model.filePath(index))))
         self.collapse_project_tree_button.clicked.connect(self.project_tree.collapseAll)
         for column in range(1, self.project_model.columnCount()):
             self.project_tree.hideColumn(column)
@@ -3380,6 +3475,35 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.project_tree, 1)
         self.apply_project_tree_font_size()
         self.update_project_root()
+
+    def deselect_project_root(self):
+        self._project_root_selected = False
+        self.new_project_file_button.setVisible(self.project_header.underMouse())
+
+    def create_project_file(self, folder):
+        folder = Path(folder)
+        name, accepted = QInputDialog.getText(
+            self, 'New Markdown file', f'Filename in {folder.name or folder}:',
+            QLineEdit.EchoMode.Normal, 'Untitled.md')
+        if not accepted:
+            return False
+        name = name.strip()
+        if not name or name in {'.', '..'} or any(char in name for char in '/\\\0'):
+            QMessageBox.warning(self, 'Invalid filename', 'Enter a filename without a folder path.')
+            return False
+        if not name.lower().endswith('.md'):
+            name += '.md'
+        path = folder / name
+        try:
+            # Exclusive creation also protects files added while the dialog is open.
+            with path.open('x', encoding='utf-8'):
+                pass
+        except OSError as error:
+            QMessageBox.warning(self, 'Could not create file', f'{path}\n\n{error}')
+            return False
+        self.project_tree.expand(self.project_model.index(str(folder)))
+        self.project_search.schedule_search()
+        return self.open_file(path)
 
     def show_project_context_menu(self, position):
         index = self.project_tree.indexAt(position)
@@ -4301,6 +4425,18 @@ class MainWindow(QMainWindow):
                 self.update_heading_panel_hover(event.position().toPoint())
 
     def eventFilter(self, watched, event):  # noqa: N802
+        header = getattr(self, 'project_header', None)
+        button = getattr(self, 'new_project_file_button', None)
+        if header is not None and button is not None:
+            if watched is header and event.type() in (QEvent.Type.Enter, QEvent.Type.Leave):
+                button.setVisible(event.type() == QEvent.Type.Enter or self._project_root_selected)
+            elif event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                if watched is header or watched is self.project_root_label:
+                    self._project_root_selected = True
+                    self.project_tree.clearSelection()
+                    button.show()
+                elif watched is self.project_tree.viewport():
+                    self.deselect_project_root()
         if hasattr(self, "ribbon_hide_timer"):
             self.handle_ribbon_event(watched, event)
         if hasattr(self, "heading_button"):
