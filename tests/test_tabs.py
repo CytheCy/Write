@@ -69,27 +69,22 @@ class TabTests(unittest.TestCase):
         self.assertEqual(w.scratchpad_editor.toPlainText(), 'Scratch one')
         self.assertTrue(w.has_bom)
         self.assertEqual(w.newline, '\r\n')
-        self.assertTrue(w.has_unsaved_changes())
-        self.assertTrue(w.tab_bar.tabText(0).endswith('*'))
+        self.assertFalse(w.has_unsaved_changes())
+        self.assertFalse(w.tab_bar.tabText(0).endswith('*'))
         w.scratchpad_editor.undo()
         self.assertEqual(w.scratchpad_editor.toPlainText(), '')
         w.editor.undo()
-        self.assertFalse(w.has_unsaved_changes())
+        self.assertTrue(w.has_unsaved_changes())
         w.activate_tab(1)
         self.assertEqual(w.scratchpad_editor.toPlainText(), 'Scratch two')
-        self.assertTrue(w.has_unsaved_changes())
+        self.assertFalse(w.has_unsaved_changes())
 
     def test_close_cancel_save_failure_and_discard(self):
         w = self.window
         w.editor.insertPlainText('Draft')
         w.open_file(self.second)
-        for choice in (QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Save):
-            with patch.object(QMessageBox, 'exec', return_value=choice), patch.object(w, 'save_file', return_value=False):
-                self.assertFalse(w.close_tab(0))
-            self.assertEqual(w.tab_bar.count(), 2)
-            self.assertEqual(w.current_file, self.first)
-        with patch.object(QMessageBox, 'exec', return_value=QMessageBox.StandardButton.Discard):
-            self.assertTrue(w.close_tab(0))
+        self.assertIn(b'Draft', self.first.read_bytes())
+        self.assertTrue(w.close_tab(0))
         self.assertEqual(w.current_file, self.second)
         self.assertEqual(w.tab_bar.count(), 1)
         self.assertTrue(w.close_tab())
@@ -101,13 +96,9 @@ class TabTests(unittest.TestCase):
         w = self.window
         w.editor.insertPlainText('Draft')
         w.open_file(self.second)
-        with patch.object(QMessageBox, 'exec', return_value=QMessageBox.StandardButton.Cancel) as prompt:
-            self.assertFalse(w.close())
-        prompt.assert_called_once()
-        self.assertEqual(w.current_file, self.first)
-        self.assertTrue(w.has_unsaved_changes())
-        with patch.object(QMessageBox, 'exec', return_value=QMessageBox.StandardButton.Save):
+        with patch.object(QMessageBox, 'exec') as prompt:
             self.assertTrue(w.close())
+        prompt.assert_not_called()
         self.assertIn(b'Draft', self.first.read_bytes())
 
     def test_drop_opens_all_files_and_shortcuts_cycle_tabs(self):
@@ -145,7 +136,7 @@ class TabTests(unittest.TestCase):
         self.assertFalse(w.has_unsaved_changes())
         w.activate_tab(1)
         self.assertEqual(w.scratchpad_editor.toPlainText(), 'Only the second file')
-        self.assertTrue(w.has_unsaved_changes())
+        self.assertFalse(w.has_unsaved_changes())
 
     def test_formatted_tab_restore_keeps_layout_selection_scroll_and_underlines(self):
         w = self.window

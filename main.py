@@ -2671,6 +2671,9 @@ class MainWindow(QMainWindow):
         self.newline = "\n"
         self.has_bom = False
         self.loading = False
+        self._autosave_timer = QTimer(self)
+        self._autosave_timer.setSingleShot(True)
+        self._autosave_timer.timeout.connect(self.autosave_document)
         self._load_details_pending = False
         self._heading_rows = None
         self._load_details_timer = QTimer(self)
@@ -4740,6 +4743,7 @@ class MainWindow(QMainWindow):
     def stash_tab(self):
         if self._active_tab < 0:
             return
+        self.autosave_document()
         tab = self._tabs[self._active_tab]
         tab['path'] = self.current_file
         tab['fields'] = {name: getattr(self, name, None) for name in self._tab_fields}
@@ -5108,9 +5112,10 @@ class MainWindow(QMainWindow):
             return self.save_file()
         return choice == QMessageBox.StandardButton.Discard
 
-    def save_file(self) -> bool:
+    def save_file(self, *, autosave=False) -> bool:
         if self.current_file is None:
             return self.save_as()
+        self._autosave_timer.stop()
         output = QSaveFile(str(self.current_file))
         if not output.open(QSaveFile.OpenModeFlag.WriteOnly):
             QMessageBox.critical(self, "Could not save file", f"{self.current_file}\n\n{output.errorString()}")
@@ -5126,14 +5131,21 @@ class MainWindow(QMainWindow):
         self.editor.document().setModified(False)
         self._saved_text = self.document_source()
         self._tabs[self._active_tab]['stamp'] = self.file_stamp(self.current_file)
-        self.highlighter.enabled = self.current_file.suffix.lower() != ".txt"
-        self.highlighter.rehighlight()
-        self.editor.update_code_panels()
+        if not autosave:
+            self.highlighter.enabled = self.current_file.suffix.lower() != ".txt"
+            self.highlighter.rehighlight()
+            self.editor.update_code_panels()
         self.update_title()
         self.update_status()
         self.remember_recent_file(self.current_file)
-        self.editor.spelling.refresh()
+        if not autosave:
+            self.editor.spelling.refresh()
         return True
+
+    def autosave_document(self):
+        self._autosave_timer.stop()
+        if not self.loading and self.current_file is not None and self.has_unsaved_changes():
+            self.save_file(autosave=True)
 
     def save_as(self) -> bool:
         start = str(self.current_file or Path.home() / "Untitled.md")
@@ -5449,6 +5461,10 @@ class MainWindow(QMainWindow):
         self.reload_action.setEnabled(self.current_file is not None)
         name = self.current_file.name if self.current_file else "Untitled"
         dirty = self.has_unsaved_changes()
+        if dirty and self.current_file is not None:
+            self._autosave_timer.start(750)
+        else:
+            self._autosave_timer.stop()
         title = name + ("*" if dirty else "")
         if self._active_tab >= 0:
             self._tabs[self._active_tab]['path'] = self.current_file
@@ -5480,6 +5496,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):  # noqa: N802
         if getattr(self, "_updating", False) or self.confirm_close_tabs():
+            self._autosave_timer.stop()
             self.kokoro_footer.shutdown()
             self.ai_panel.cancel_request()
             self.reference_tools.cancel()
