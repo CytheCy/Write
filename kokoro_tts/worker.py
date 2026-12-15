@@ -27,12 +27,27 @@ def prepare_folder(root: Path) -> Path:
         if directory.is_symlink():
             raise ValueError(f'{directory.name} must be a real folder, not a symbolic link.')
         directory.mkdir(exist_ok=True)
+    purge_folder(root)
+    return folder
+
+
+def purge_folder(root: Path) -> int:
+    """Delete generated speech files without creating folders or following symlinks."""
+    app_folder = root / '.app'
+    folder = app_folder / '.kokoro'
+    for directory in (app_folder, folder):
+        if directory.is_symlink():
+            raise ValueError(f'{directory.name} must be a real folder, not a symbolic link.')
+        if not directory.exists():
+            return 0
+    removed = 0
     for path in folder.iterdir():
         if (re.fullmatch(r'chunk-\d+\.(txt|wav)', path.name)
                 or path.name in {'request.json', 'final.wav', 'final.partial.wav'}):
             if path.is_file() or path.is_symlink():
                 path.unlink()
-    return folder
+                removed += 1
+    return removed
 
 
 def ensure_runtime(runtime: Path):

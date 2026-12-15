@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QVBox
 
 from .text_cleaning import clean_for_speech
 from .voices import VOICES
-from .worker import prepare_folder
+from .worker import prepare_folder, purge_folder
 
 
 def text_after_cursor(editor):
@@ -62,6 +62,10 @@ class KokoroFooter(QWidget):
         self.status.setWordWrap(True)
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         controls.addWidget(self.status, 1)
+        self.purge_button = QPushButton('Purge')
+        self.purge_button.setToolTip('Delete generated Kokoro audio and text files in this project')
+        self.purge_button.clicked.connect(self.purge)
+        controls.addWidget(self.purge_button)
         close = QPushButton('Close')
         close.clicked.connect(self.close_tool)
         controls.addWidget(close)
@@ -255,6 +259,21 @@ class KokoroFooter(QWidget):
         self.stop()
         self.hide()
         self.closed.emit()
+
+    def purge(self):
+        self.stop()
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.process.waitForFinished(3000)
+        if self.process.state() != QProcess.ProcessState.NotRunning:
+            self.status.setText('Could not stop Kokoro; files were not purged.')
+            return
+        try:
+            count = purge_folder(self.window.project_tree_path)
+        except (OSError, ValueError) as exc:
+            self.status.setText(f'Could not purge Kokoro files: {exc}')
+            return
+        self.done = None
+        self.status.setText(f'Purged {count} Kokoro file{"s" if count != 1 else ""}.')
 
     def shutdown(self):
         self.stop()

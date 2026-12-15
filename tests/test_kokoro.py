@@ -15,7 +15,7 @@ from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QApplication
 from kokoro_tts.chunking import streaming_chunks
 from kokoro_tts.footer import text_after_cursor
-from kokoro_tts.worker import generate, prepare_folder
+from kokoro_tts.worker import generate, prepare_folder, purge_folder
 from main import MainWindow
 
 
@@ -54,6 +54,18 @@ class ChunkTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prepare_folder(Path(root))
             self.assertFalse((Path(other) / '.kokoro').exists())
+
+    def test_purge_removes_generated_files_without_creating_folder(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            self.assertEqual(purge_folder(root), 0)
+            self.assertFalse((root / '.app').exists())
+            folder = prepare_folder(root)
+            for name in ('chunk-00001.txt', 'chunk-00001.wav', 'final.wav',
+                         'final.partial.wav', 'request.json', 'notes.md'):
+                (folder / name).touch()
+            self.assertEqual(purge_folder(root), 5)
+            self.assertEqual([path.name for path in folder.iterdir()], ['notes.md'])
 
     def test_worker_streams_ordered_chunks_and_final_wave_matches(self):
         # Uses a deterministic pipeline; no model download in the unit suite.
@@ -155,6 +167,22 @@ class FooterTests(unittest.TestCase):
         self.window.kokoro_footer.start()
         self.assertTrue(final.exists())
         self.assertFalse(self.window.kokoro_footer.busy)
+
+    def test_purge_button_stops_and_deletes_generated_files(self):
+        footer = self.window.kokoro_footer
+        folder = prepare_folder(Path(self.temp.name))
+        (folder / 'chunk-00001.wav').touch()
+        (folder / 'final.wav').touch()
+        (folder / 'notes.md').touch()
+        footer.player = Mock()
+        footer.queue.append(str(folder / 'chunk-00001.wav'))
+        footer.set_busy(True)
+        footer.purge_button.click()
+        self.assertFalse(footer.busy)
+        self.assertFalse(footer.queue)
+        footer.player.setSource.assert_called()
+        self.assertEqual(footer.status.text(), 'Purged 2 Kokoro files.')
+        self.assertEqual([path.name for path in folder.iterdir()], ['notes.md'])
 
     def test_voice_is_persisted(self):
         footer = self.window.kokoro_footer
