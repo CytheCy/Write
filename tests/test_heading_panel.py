@@ -1,4 +1,4 @@
-"""Heading navigation follows edits without changing the note."""
+"""Heading panel navigation and section reordering."""
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import tempfile
@@ -143,6 +143,45 @@ class HeadingPanelTests(unittest.TestCase):
         viewport_center = self.editor.viewport().height() / 2
         heading_center = self.editor.cursorRect().center().y()
         self.assertLessEqual(abs(heading_center - viewport_center), self.editor.cursorRect().height())
+
+    def test_move_heading_to_end_keeps_its_body_and_is_undoable(self):
+        w = self.window
+        intro = 'Introduction 😀\n'
+        first = '# First\nFirst paragraph\n\n```md\n# Code\n```'
+        second = '## Second\nSecond paragraph'
+        third = '# Third\nThird paragraph'
+        original = '\n'.join((intro + first, second, third, ''))
+        expected = '\n'.join((intro + second, third, first, ''))
+        self.editor.setPlainText(original)
+
+        w.heading_list.sectionDropped.emit(0, 3)
+
+        self.assertEqual(self.editor.toPlainText(), expected)
+        self.assertEqual(self.editor.textCursor().block().text(), '# First')
+        self.assertEqual(w.heading_list.currentRow(), 2)
+        self.assert_heading_index_matches_source()
+        self.editor.undo()
+        self.assertEqual(self.editor.toPlainText(), original)
+        self.assert_heading_index_matches_source()
+        self.editor.redo()
+        self.assertEqual(self.editor.toPlainText(), expected)
+        self.assert_heading_index_matches_source()
+
+    def test_move_last_heading_without_final_newline_above_duplicate_title(self):
+        w = self.window
+        original = '# Same\nFirst body\n## Same\nSecond body 😀'
+        self.editor.setPlainText(original)
+
+        w.heading_list.sectionDropped.emit(0, 1)
+        self.assertEqual(self.editor.toPlainText(), original)
+        self.assertFalse(self.editor.document().isUndoAvailable())
+
+        w.heading_list.sectionDropped.emit(1, 0)
+        self.assertEqual(self.editor.toPlainText(), '## Same\nSecond body 😀\n# Same\nFirst body')
+        self.assertEqual(self.editor.textCursor().block().text(), '## Same')
+        self.assert_heading_index_matches_source()
+        self.editor.undo()
+        self.assertEqual(self.editor.toPlainText(), original)
 
     def test_code_plain_text_and_file_switching(self):
         w = self.window

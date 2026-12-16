@@ -20,7 +20,7 @@ from shiboken6 import isValid
 
 from PySide6.QtCore import (
     QAbstractAnimation, QByteArray, QCoreApplication, QEasingCurve, QEvent, QEventLoop,
-    QFile, QModelIndex, QPersistentModelIndex, QObject, QPoint, QRect, QRectF, QSaveFile, QSettings, Qt, QTimer, QUrl, QVariantAnimation, Signal, Slot,
+    QFile, QMimeData, QModelIndex, QPersistentModelIndex, QObject, QPoint, QRect, QRectF, QSaveFile, QSettings, Qt, QTimer, QUrl, QVariantAnimation, Signal, Slot,
 )
 from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 from PySide6.QtGui import (
@@ -30,6 +30,7 @@ from PySide6.QtGui import (
     QClipboard,
     QCursor,
     QDesktopServices,
+    QDrag,
     QFont,
     QIcon,
     QKeySequence,
@@ -2627,6 +2628,52 @@ class DocumentPathPopup(QFrame):
         return super().eventFilter(watched, event)
 
 
+class HeadingList(QListWidget):
+    sectionDropped = Signal(int, int)
+
+    def __init__(self):
+        super().__init__()
+        self._dragged_heading = QPersistentModelIndex()
+        self.setDragDropMode(self.DragDropMode.InternalMove)
+        self.setDragDropOverwriteMode(False)
+        self.setDropIndicatorShown(True)
+
+    def mimeTypes(self):  # noqa: N802 (Qt API)
+        return ["application/x-write-heading"]
+
+    def startDrag(self, _supported_actions):  # noqa: N802 (Qt API)
+        index = self.currentIndex()
+        if not index.isValid():
+            return
+        # Keep the list derived from the document. Qt's default drag can
+        # remove the source row after the drop handler has updated the list.
+        self._dragged_heading = QPersistentModelIndex(index)
+        mime = QMimeData()
+        mime.setData(self.mimeTypes()[0], QByteArray())
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        preview = self.viewport().grab(self.visualRect(index))
+        drag.setPixmap(preview)
+        drag.setHotSpot(QPoint(preview.width() // 2, preview.height() // 2))
+        try:
+            drag.exec(Qt.DropAction.MoveAction)
+        finally:
+            self._dragged_heading = QPersistentModelIndex()
+
+    def dropEvent(self, event):  # noqa: N802 (Qt API)
+        if event.source() is not self or not self._dragged_heading.isValid():
+            event.ignore()
+            return
+        target = self.indexAt(event.position().toPoint())
+        destination = self.count()
+        if target.isValid():
+            destination = target.row()
+            if self.dropIndicatorPosition() == self.DropIndicatorPosition.BelowItem:
+                destination += 1
+        event.acceptProposedAction()
+        self.sectionDropped.emit(self._dragged_heading.row(), destination)
+
+
 class MainWindow(QMainWindow):
     @property
     def highlighter(self):
@@ -2724,13 +2771,14 @@ class MainWindow(QMainWindow):
         self.heading_panel.setMinimumWidth(1)
         panel_layout = QVBoxLayout(self.heading_panel)
         panel_layout.setContentsMargins(12, 16, 12, 12)
-        self.heading_list = QListWidget()
+        self.heading_list = HeadingList()
         self.heading_list.setObjectName("headingList")
         self.heading_list.setAccessibleName("Document headings")
         self.heading_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.heading_list.setTextElideMode(Qt.TextElideMode.ElideNone)
         self.heading_list.itemClicked.connect(self.go_to_heading)
         self.heading_list.itemActivated.connect(self.go_to_heading)
+        self.heading_list.sectionDropped.connect(self.move_heading_section)
         panel_layout.addWidget(self.heading_list)
         self.content_splitter.addWidget(self.heading_panel)
         self.content_splitter.setStretchFactor(0, 1)
@@ -4156,6 +4204,45 @@ class MainWindow(QMainWindow):
             if self.content_splitter.sizes()[1] != width:
                 self.resize_heading_panel(width)
         self.menuBar().position_title()
+
+    def move_heading_section(self, source_row, destination_row):
+        if destination_row in (source_row, source_row + 1) or self.editor.isReadOnly():
+            return
+        document = self.editor.document()
+        end = document.characterCount() - 1
+        # Keep the document's final newline outside the section ranges.
+        if document.lastBlock().length() == 1:
+            end -= 1
+        starts = [position for position, _, _ in self.headings]
+        source_start = starts[source_row]
+        source_is_last = source_row == len(starts) - 1
+        section_end = end if source_is_last else starts[source_row + 1] - 1
+        append = destination_row == len(starts)
+        destination = end if append else starts[destination_row]
+
+        cursor = QTextCursor(document)
+        cursor.setPosition(source_start)
+        cursor.setPosition(section_end, QTextCursor.MoveMode.KeepAnchor)
+        section = cursor.selectedText()
+        # Remove the separator before the last section or after any other
+        # section, then restore a separator on the appropriate side at drop.
+        remove_start = source_start - 1 if source_is_last else source_start
+        remove_end = section_end if source_is_last else section_end + 1
+        cursor.setPosition(remove_start)
+        cursor.setPosition(remove_end, QTextCursor.MoveMode.KeepAnchor)
+        if destination > source_start:
+            destination -= remove_end - remove_start
+
+        cursor.beginEditBlock()
+        cursor.removeSelectedText()
+        cursor.setPosition(destination)
+        cursor.insertText("\n" + section if append else section + "\n")
+        cursor.endEditBlock()
+        cursor.setPosition(destination + int(append))
+        self.editor.setTextCursor(cursor)
+        self.heading_list.setCurrentRow(destination_row - int(source_row < destination_row))
+        self.center_editor_cursor()
+        self.editor.setFocus()
 
     def go_to_heading(self, item):
         cursor = QTextCursor(self.editor.document())
