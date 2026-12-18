@@ -152,6 +152,15 @@ class ThemeTests(unittest.TestCase):
             restored.deleteLater()
         dialog.close()
 
+    def test_switch_updates_window_stylesheet_without_restyling_the_application(self):
+        application_stylesheet = self.app.styleSheet()
+        window_stylesheet = self.window.styleSheet()
+
+        self.window.set_theme('tokyo-night')
+
+        self.assertEqual(self.app.styleSheet(), application_stylesheet)
+        self.assertNotEqual(self.window.styleSheet(), window_stylesheet)
+
     def test_switch_keeps_selected_font_size(self):
         self.window.set_font_size(19)
         for identifier in (*THEMES, 'system', *THEMES):

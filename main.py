@@ -84,7 +84,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtSvg import QSvgRenderer
 
 
-from themes import (THEMES, apply_application_theme, resolve_theme, saved_theme_id)
+from themes import (THEMES, apply_window_theme, resolve_theme, saved_theme_id)
 from spelling import Spelling
 from references import ReferenceTools
 from updater import UpdatesDialog
@@ -3067,10 +3067,10 @@ class MainWindow(QMainWindow):
         was_loading = self.loading
         self.loading = True
         try:
-            apply_application_theme(app, self.theme)
+            apply_window_theme(self, app, self.theme)
             if hasattr(self, "file_menu"):
                 self.update_file_menu_icon()
-            # Qt can reset the editor's widget font when the application stylesheet changes.
+            # Qt can reset the editor's widget font when the stylesheet changes.
             font = self.editor.font()
             font.setPointSize(self.font_size)
             self.editor.setFont(font)
@@ -4191,6 +4191,10 @@ class MainWindow(QMainWindow):
                 labels_changed = True
         for index, item in enumerate(desired):
             if self.heading_list.item(index) is not item:
+                # Qt ignores insertItem for an item already in the list.
+                previous_row = self.heading_list.row(item)
+                if previous_row >= 0:
+                    self.heading_list.takeItem(previous_row)
                 self.heading_list.insertItem(index, item)
         self.heading_list.verticalScrollBar().setValue(0 if reset else scroll)
         self.heading_button.setVisible(available)

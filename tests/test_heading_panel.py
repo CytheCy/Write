@@ -183,6 +183,18 @@ class HeadingPanelTests(unittest.TestCase):
         self.editor.undo()
         self.assertEqual(self.editor.toPlainText(), original)
 
+    def test_consecutive_heading_drops_keep_panel_in_document_order(self):
+        headings = self.window.heading_list
+        sections = {title: f'# {title}\n{title} body' for title in ('A', 'B', 'C', 'D')}
+        self.editor.setPlainText('\n'.join(sections.values()))
+
+        for source, destination, order in ((0, 2, 'BACD'), (1, 3, 'BCAD'), (2, 0, 'ABCD')):
+            with self.subTest(source=source, destination=destination):
+                headings.sectionDropped.emit(source, destination)
+                self.assertEqual(self.editor.toPlainText(), '\n'.join(sections[title] for title in order))
+                self.assertEqual([headings.item(i).text() for i in range(headings.count())], list(order))
+                self.assertEqual(headings.currentItem().text(), 'A')
+
     def test_code_plain_text_and_file_switching(self):
         w = self.window
         source = '# First\n```md\n## Code\n```\n~~~\n# Also code\n~~~\n###### Last\n####### Invalid'

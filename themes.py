@@ -205,6 +205,11 @@ def stylesheet(t):
     '''
 
 
-def apply_application_theme(app, theme):
-    app.setPalette(palette(theme))
-    app.setStyleSheet(stylesheet(theme))
+def apply_window_theme(window, app, theme):
+    theme_palette = palette(theme)
+    if app.palette() != theme_palette:
+        app.setPalette(theme_palette)
+    # Keep stylesheet updates within this window to avoid Qt's application-wide repolish.
+    theme_stylesheet = stylesheet(theme)
+    if window.styleSheet() != theme_stylesheet:
+        window.setStyleSheet(theme_stylesheet)
