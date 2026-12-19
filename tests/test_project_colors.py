@@ -59,7 +59,7 @@ class ProjectColorTests(unittest.TestCase):
         QApplication.sendEvent(viewport, event)
         menu = w._project_context_menu
         self.assertTrue(menu.isVisible())
-        self.assertEqual([action.text() for action in menu.actions()], ['Choose Color', 'Delete'])
+        self.assertEqual([action.text() for action in menu.actions()], ['Choose Color', 'Rename', 'Delete'])
         menu.close()
         menu.actions()[0].trigger()
         popup = w._project_color_popup
@@ -75,7 +75,7 @@ class ProjectColorTests(unittest.TestCase):
         self.assertEqual(self.path.read_text(), self.original)
         self.assertIsNone(w.project_model.file_color(index))
 
-    def test_non_markdown_files_offer_delete_with_color_disabled(self):
+    def test_non_markdown_files_offer_rename_and_delete_with_color_disabled(self):
         w = self.window
         path = self.root / 'plain.txt'
         w.toggle_project_tree()
@@ -89,9 +89,10 @@ class ProjectColorTests(unittest.TestCase):
         actions = w._project_context_menu.actions()
         self.assertFalse(actions[0].isEnabled())
         self.assertTrue(actions[1].isEnabled())
+        self.assertTrue(actions[2].isEnabled())
         w._project_context_menu.close()
         with patch.object(w, 'delete_project_file') as delete:
-            actions[1].trigger()
+            actions[2].trigger()
         delete.assert_called_once_with(path)
 
     def test_delete_cancel_and_failure_preserve_file_and_dirty_tab(self):

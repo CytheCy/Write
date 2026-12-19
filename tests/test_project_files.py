@@ -1,4 +1,4 @@
-"""Folder add buttons create named Markdown notes without disturbing drafts."""
+"""Project Tree file operations preserve document drafts."""
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from pathlib import Path
@@ -103,6 +103,74 @@ class ProjectFileTests(unittest.TestCase):
                 patch('main.QMessageBox.warning') as warning:
             self.assertFalse(self.window.create_project_file(self.root / 'missing'))
         warning.assert_called_once()
+        self.assertEqual(self.window.current_file, self.note)
+
+    def test_rename_menu_updates_active_file_and_preserves_its_draft(self):
+        w = self.window
+        w.editor.insertPlainText('Draft ')
+        index = w.project_model.index(str(self.note))
+        w.show_project_context_menu(w.project_tree.visualRect(index).center())
+        menu = w._project_context_menu
+        rename = next(action for action in menu.actions() if action.text() == 'Rename')
+        menu.close()
+        renamed = self.note.with_name('Renamed & reviewed.md')
+
+        with patch('main.QInputDialog.getText', return_value=(renamed.name, True)) as prompt:
+            rename.trigger()
+
+        self.assertEqual(prompt.call_args.args[-1], self.note.name)
+        self.assertFalse(self.note.exists())
+        self.assertEqual(renamed.read_text(), 'Original')
+        self.assertEqual(w.current_file, renamed)
+        self.assertEqual(w.project_tree.currentIndex().data(), renamed.name)
+        self.assertEqual(w.tab_bar.tabToolTip(0), str(renamed))
+        self.assertEqual(w.settings.value('last_open_file', type=str), str(renamed))
+        self.assertEqual(w.settings.value('recent_files', type=list), [str(renamed)])
+        self.assertTrue(w.has_unsaved_changes())
+        w.editor.undo()
+        self.assertFalse(w.has_unsaved_changes())
+        w.editor.redo()
+        self.assertTrue(w.save_file())
+        self.assertEqual(renamed.read_text(), 'Draft Original')
+        self.assertFalse(self.note.exists())
+
+    def test_rename_updates_inactive_tab_and_navigation_history(self):
+        w = self.window
+        w.editor.insertPlainText('Draft ')
+        w._autosave_timer.stop()
+        other = self.root / 'other.txt'
+        other.write_text('Other')
+        self.assertTrue(w.open_file(other))
+        w._tabs[1]['history'] = [self.note, other]
+        w._tabs[1]['history_index'] = 1
+        renamed = self.note.with_name('New name.md')
+        with patch('main.QInputDialog.getText', return_value=(renamed.name, True)):
+            self.assertTrue(w.rename_project_file(self.note))
+        self.assertEqual(w.current_file, other)
+        self.assertEqual(w._tabs[1]['history'], [renamed, other])
+        self.assertEqual(w.tab_bar.tabText(0), 'New name.md*')
+        w.activate_tab(0)
+        self.assertEqual(w.current_file, renamed)
+        self.assertEqual(w.editor.toPlainText(), 'Draft Original')
+        self.assertEqual(renamed.read_text(), 'Original')
+
+    def test_rename_rejects_invalid_names_and_existing_entries(self):
+        occupied = self.root / 'occupied.txt'
+        occupied.write_text('Keep this')
+        dangling = self.root / 'dangling.txt'
+        dangling.symlink_to('missing.txt')
+        for name in ('', '..', '../outside.md', occupied.name, dangling.name, self.folder.name):
+            with self.subTest(name=name), \
+                    patch('main.QInputDialog.getText', return_value=(name, True)), \
+                    patch('main.QMessageBox.warning') as warning:
+                self.assertFalse(self.window.rename_project_file(self.note))
+                warning.assert_called_once()
+        with patch('main.QInputDialog.getText', return_value=('Cancelled.md', False)):
+            self.assertFalse(self.window.rename_project_file(self.note))
+        self.assertEqual(self.note.read_text(), 'Original')
+        self.assertEqual(occupied.read_text(), 'Keep this')
+        self.assertTrue(dangling.is_symlink())
+        self.assertTrue(self.folder.is_dir())
         self.assertEqual(self.window.current_file, self.note)
 
     def test_release_outside_plus_does_not_create_file(self):

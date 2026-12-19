@@ -3597,9 +3597,68 @@ class MainWindow(QMainWindow):
         color = menu.addAction('Choose Color')
         color.setEnabled(path.suffix.lower() in {'.md', '.markdown'})
         color.triggered.connect(lambda: self.show_project_color_popup(position, path=path))
+        menu.addAction('Rename', lambda: self.rename_project_file(path))
         menu.addAction('Delete', lambda: self.delete_project_file(path))
         self._project_context_menu = menu
         menu.popup(self.project_tree.viewport().mapToGlobal(position))
+
+    def rename_project_file(self, path):
+        path = Path(path).absolute()
+        if path.is_dir():
+            return False
+        name, accepted = QInputDialog.getText(
+            self, 'Rename file', 'New filename:', QLineEdit.EchoMode.Normal, path.name)
+        if not accepted or name == path.name:
+            return False
+        if not name.strip() or name in {'.', '..'} or any(char in name for char in '/\\\0'):
+            QMessageBox.warning(self, 'Invalid filename', 'Enter a filename without a folder path.')
+            return False
+        destination = path.with_name(name)
+        if os.path.lexists(destination):
+            QMessageBox.warning(self, 'Could not rename file', f'{name} already exists in this folder.')
+            return False
+        # Resolve the directory as open_file does, while keeping a file symlink
+        # distinct from its target. The rename moves only the selected entry.
+        old_path = path.parent.resolve() / path.name
+        new_path = old_path.with_name(name)
+        file = QFile(str(path))
+        if path.is_dir():
+            return False
+        if not file.rename(str(destination)):
+            QMessageBox.warning(self, 'Could not rename file', f'{path}\n\n{file.errorString()}')
+            return False
+
+        for index, tab in enumerate(self._tabs):
+            if 'history' in tab:
+                tab['history'] = [new_path if entry == old_path else entry for entry in tab['history']]
+            if tab.get('path') != old_path:
+                continue
+            tab['path'] = new_path
+            if 'fields' in tab:
+                tab['fields']['current_file'] = new_path
+            title = name.replace('&', '&&')
+            if self.tab_bar.tabText(index) == old_path.name.replace('&', '&&') + '*':
+                title += '*'
+            self.tab_bar.setTabText(index, title)
+            self.tab_bar.setTabToolTip(index, str(new_path))
+        cached = self._recent_sessions.pop(old_path, None)
+        if cached:
+            self.release_session(cached)
+        recent = self.settings.value('recent_files', [], type=list)
+        if str(old_path) in recent:
+            updated = dict.fromkeys(str(new_path) if entry == str(old_path) else entry for entry in recent)
+            self.settings.setValue('recent_files', list(updated))
+        if self.settings.value('last_open_file', type=str) == str(old_path):
+            self.settings.setValue('last_open_file', str(new_path))
+        active_renamed = self.current_file == old_path
+        if active_renamed:
+            self.current_file = new_path
+        self.project_model.refresh(path.parent)
+        self.update_title()
+        if active_renamed:
+            self.sync_project_tree_document()
+        self.project_search.schedule_search()
+        return True
 
     def delete_project_file(self, path):
         path = Path(path).absolute()
