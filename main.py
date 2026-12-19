@@ -89,8 +89,9 @@ from spelling import Spelling
 from references import ReferenceTools
 from updater import UpdatesDialog
 from project_search import ProjectSearchPanel
-from project_colors import (ProjectFileSystemModel, ProjectColorPopup,
+from project_colors import (ProjectColorPopup,
                             split_project_color, color_header)
+from project_tree_model import ProjectTreeModel, parent_header
 from markup import MarkupController
 from viewport_layout import ViewportDocumentLayout
 from settings_ui import SettingsDialog
@@ -235,7 +236,8 @@ class ProjectTreeView(QTreeView):
         self.setMouseTracking(True)
 
     def new_file_rect(self, index):
-        if not index.isValid() or not self.model().isDir(index):
+        if (not index.isValid() or not (self.model().isDir(index)
+                or Path(self.model().filePath(index)).suffix.lower() == '.md')):
             return QRect()
         row = self.visualRect(index)
         size = max(24, self.fontMetrics().height() + 8)
@@ -272,7 +274,8 @@ class ProjectTreeView(QTreeView):
 class ProjectTreeDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):  # noqa: N802
         size = super().sizeHint(option, index)
-        if index.model().isDir(index):
+        if (index.model().isDir(index)
+                or Path(index.model().filePath(index)).suffix.lower() == '.md'):
             size.setHeight(max(size.height(), option.fontMetrics.height() + 8, 24))
             size.setWidth(size.width() + max(24, option.fontMetrics.height() + 8))
         return size
@@ -282,7 +285,7 @@ class ProjectTreeDelegate(QStyledItemDelegate):
         if button.isEmpty():
             super().paint(painter, option, index)
             return
-        # Keep long folder names clear of the add button.
+        # Keep long names clear of the add button.
         label = QStyleOptionViewItem(option)
         label.rect.setRight(button.left() - 1)
         super().paint(painter, label, index)
@@ -298,7 +301,9 @@ class ProjectTreeDelegate(QStyledItemDelegate):
 
     def helpEvent(self, event, view, option, index):  # noqa: N802
         if view.new_file_rect(index).contains(event.pos()):
-            QToolTip.showText(event.globalPos(), 'New Markdown file in this folder', view)
+            label = ('New nested Markdown file' if not index.model().isDir(index)
+                     else 'New Markdown file in this folder')
+            QToolTip.showText(event.globalPos(), label, view)
             return True
         return super().helpEvent(event, view, option, index)
 
@@ -3504,8 +3509,7 @@ class MainWindow(QMainWindow):
         self.collapse_project_tree_button.setAccessibleName("Collapse all folders")
         header.addWidget(self.collapse_project_tree_button)
         layout.addWidget(self.project_header)
-        self.project_model = ProjectFileSystemModel(self)
-        self.project_model.setReadOnly(True)
+        self.project_model = ProjectTreeModel(self)
         self.project_tree = ProjectTreeView()
         self.project_tree.setObjectName("projectTree")
         self.project_tree.setAccessibleName("Project files")
@@ -3515,7 +3519,11 @@ class MainWindow(QMainWindow):
         self.project_tree.selectionModel().selectionChanged.connect(
             lambda selected, _deselected: self.deselect_project_root() if not selected.isEmpty() else None)
         self.project_tree.newFileRequested.connect(
-            lambda index: self.create_project_file(Path(self.project_model.filePath(index))))
+            lambda index: self.create_project_file(
+                Path(self.project_model.filePath(index)) if self.project_model.isDir(index)
+                else Path(self.project_model.filePath(index)).parent,
+                parent_file=None if self.project_model.isDir(index)
+                else Path(self.project_model.filePath(index))))
         self.collapse_project_tree_button.clicked.connect(self.project_tree.collapseAll)
         for column in range(1, self.project_model.columnCount()):
             self.project_tree.hideColumn(column)
@@ -3531,7 +3539,7 @@ class MainWindow(QMainWindow):
         self._project_root_selected = False
         self.new_project_file_button.setVisible(self.project_header.underMouse())
 
-    def create_project_file(self, folder):
+    def create_project_file(self, folder, *, parent_file=None):
         folder = Path(folder)
         name, accepted = QInputDialog.getText(
             self, 'New Markdown file', f'Filename in {folder.name or folder}:',
@@ -3547,13 +3555,18 @@ class MainWindow(QMainWindow):
         path = folder / name
         try:
             # Exclusive creation also protects files added while the dialog is open.
-            with path.open('x', encoding='utf-8'):
-                pass
+            with path.open('x', encoding='utf-8') as stream:
+                if parent_file is not None:
+                    stream.write(parent_header(Path(parent_file).name))
         except OSError as error:
             QMessageBox.warning(self, 'Could not create file', f'{path}\n\n{error}')
             return False
-        self.project_tree.expand(self.project_model.index(str(folder)))
+        self.project_model.refresh(str(folder))
+        self.project_tree.expand(self.project_model.index(str(parent_file or folder)))
         self.project_search.schedule_search()
+        # Closing the name dialog can leave no active window to receive typing
+        # or the Save shortcut, even after open_file sets the editor's focus.
+        self.activateWindow()
         return self.open_file(path)
 
     def show_project_context_menu(self, position):
@@ -3645,7 +3658,11 @@ class MainWindow(QMainWindow):
         try:
             original = path.read_bytes()
             source = original.decode('utf-8-sig')
-            body, _old = split_project_color(source)
+            body, old = split_project_color(source)
+            parent_metadata = ''.join(line.rstrip('\r\n') + '\n'
+                                      for line in old.splitlines(keepends=True)
+                                      if line.startswith('<!-- write-project-parent: '))
+            header += parent_metadata
             newline = '\r\n' if '\r\n' in source else ('\r' if '\r' in source else '\n')
             content = (header.replace('\n', newline) + body).encode('utf-8')
             if original.startswith(codecs.BOM_UTF8):

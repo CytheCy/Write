@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
 
 
 COLOR_HEADER = re.compile(r'\A<!-- write-project-color: (#[0-9a-fA-F]{6}) -->(?:\r\n|\r|\n|$)')
+PARENT_HEADER = re.compile(r'\A<!-- write-project-parent: ([^\r\n<>]+) -->(?:\r\n|\r|\n|$)')
 PALETTE = (
     ('Red', '#e05252'), ('Orange', '#e08735'), ('Amber', '#c99a26'),
     ('Green', '#48a868'), ('Teal', '#329e96'), ('Blue', '#528fdf'),
@@ -21,8 +22,14 @@ PALETTE = (
 
 def split_project_color(source):
     """Only recognize our own leading comment, never examples in the body."""
-    match = COLOR_HEADER.match(source)
-    return (source[match.end():], match[0]) if match else (source, '')
+    header = ''
+    for _ in range(2):
+        match = COLOR_HEADER.match(source) or PARENT_HEADER.match(source)
+        if not match:
+            break
+        header += match[0]
+        source = source[match.end():]
+    return source, header
 
 
 def color_header(color):
