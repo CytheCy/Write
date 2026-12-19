@@ -91,7 +91,7 @@ from updater import UpdatesDialog
 from project_search import ProjectSearchPanel
 from project_colors import (ProjectColorPopup,
                             split_project_color, color_header)
-from project_tree_model import ProjectTreeModel, parent_header
+from project_tree_model import ProjectTreeModel, parent_header, parent_name
 from markup import MarkupController
 from viewport_layout import ViewportDocumentLayout
 from settings_ui import SettingsDialog
@@ -233,11 +233,22 @@ class ProjectTreeView(QTreeView):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._new_file_pressed = QPersistentModelIndex()
+        self._clicked_file = QPersistentModelIndex()
         self.setMouseTracking(True)
 
+    def selectionChanged(self, selected, deselected):  # noqa: N802
+        # Opening a tab also selects its file, without a click in the tree.
+        self._clicked_file = QPersistentModelIndex()
+        super().selectionChanged(selected, deselected)
+
+    def show_file_button(self, index):
+        if (self.selectionModel().isSelected(index) and not self.model().isDir(index)
+                and Path(self.model().filePath(index)).suffix.lower() == '.md'):
+            self._clicked_file = QPersistentModelIndex(index)
+            self.viewport().update(self.visualRect(index))
+
     def new_file_rect(self, index):
-        if (not index.isValid() or not (self.model().isDir(index)
-                or Path(self.model().filePath(index)).suffix.lower() == '.md')):
+        if not index.isValid() or (index != self._clicked_file and not self.model().isDir(index)):
             return QRect()
         row = self.visualRect(index)
         size = max(24, self.fontMetrics().height() + 8)
@@ -495,12 +506,16 @@ class SourceStats:
         self.differences = sum(self.mismatch(i) for i in range(len(blocks)))
 
     def update(self, document, position, added):
-        first = document.findBlock(position).blockNumber()
-        last = document.findBlock(position + added).blockNumber() + 1
+        # A paste into an empty document can include Qt's final paragraph
+        # separator. Its exclusive end is then past the last valid block.
+        first_block = document.findBlock(position)
+        last_block = document.findBlock(min(position + added, document.characterCount() - 1))
+        first = first_block.blockNumber()
+        last = last_block.blockNumber() + 1
         delta = document.blockCount() - len(self.blocks)
         old_end = last - delta
         texts = []
-        block = document.findBlock(position)
+        block = first_block
         for _ in range(first, last):
             # Match QTextDocument.toPlainText's whitespace normalization.
             texts.append(block.text().replace('\u00a0', ' ').replace('\u2028', '\n'))
@@ -515,6 +530,7 @@ class SourceStats:
         self.counts[first:old_end] = counts
         stop = len(self.blocks) if delta else last
         self.differences += sum(self.mismatch(i) for i in range(first, stop))
+        return first_block, last_block
 
 
 class PanelBlock:
@@ -1299,13 +1315,11 @@ class NoteEditor(QTextEdit):
             highlighter = getattr(self, 'highlighter', None)
             if highlighter:
                 highlighter.heading_index = None
-            self.source_stats.update(document, position, added)
+            first, last = self.source_stats.update(document, position, added)
             # Qt highlights the edited range and propagates changed block states.
             # Table recognition also looks ahead one line, so refresh the range's
             # neighbors after Qt finishes processing the edit. QTextBlocks follow
             # intervening edits while the zero-delay panel update is queued.
-            first = document.findBlock(position)
-            last = document.findBlock(position + added)
             self._highlight_neighbors.extend((first.previous(), last.next()))
             self.sourceEdited.emit(position, removed, added)
             self.sourceChanged.emit()
@@ -3528,6 +3542,7 @@ class MainWindow(QMainWindow):
         for column in range(1, self.project_model.columnCount()):
             self.project_tree.hideColumn(column)
         self.project_tree.clicked.connect(self.open_project_item)
+        self.project_tree.clicked.connect(self.project_tree.show_file_button)
         self.project_tree.activated.connect(self.open_project_item)
         self.project_tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.project_tree.customContextMenuRequested.connect(self.show_project_context_menu)
@@ -4851,7 +4866,10 @@ class MainWindow(QMainWindow):
     def stash_tab(self):
         if self._active_tab < 0:
             return
-        self.autosave_document()
+        # Flush only a pending edit. Closing a tab after Discard must never
+        # initiate another save as a side effect of switching documents.
+        if self._autosave_timer.isActive():
+            self.autosave_document()
         tab = self._tabs[self._active_tab]
         tab['path'] = self.current_file
         tab['fields'] = {name: getattr(self, name, None) for name in self._tab_fields}
@@ -4986,7 +5004,7 @@ class MainWindow(QMainWindow):
         self.activate_tab(index, focus_editor=focus_editor)
         if confirm and not self.confirm_discard():
             return False
-        self.stash_tab()
+        self._autosave_timer.stop()
         removed = self._tabs[index]
         if len(self._tabs) == 1:
             self.new_file()
@@ -5041,7 +5059,7 @@ class MainWindow(QMainWindow):
                                      if tab.get('path') == path)
                     self.activate_tab(index, focus_editor=focus_editor)
                     return True
-        elif reload and not self.confirm_discard():
+        elif reload and not self.confirm_discard(reload=True):
             return False
         cached = self._recent_sessions.pop(path, None)
         if cached:
@@ -5201,9 +5219,15 @@ class MainWindow(QMainWindow):
         self.update_status()
         self.editor.setFocus()
 
-    def confirm_discard(self) -> bool:
+    def confirm_discard(self, *, reload=False) -> bool:
+        # Tree navigation and closing can replace the editor before the timer
+        # fires. Explicit reload still offers to discard the current edits.
+        if not reload and self._autosave_timer.isActive() and parent_name(self._project_color_raw):
+            self.autosave_document()
         if not self.has_unsaved_changes():
             return True
+        # A modal dialog processes timers while the user is deciding.
+        self._autosave_timer.stop()
         name = self.current_file.name if self.current_file else "Untitled"
         dialog = QMessageBox(self)
         dialog.setIcon(QMessageBox.Icon.NoIcon)
@@ -5214,21 +5238,54 @@ class MainWindow(QMainWindow):
                                   QMessageBox.StandardButton.Cancel)
         dialog.setDefaultButton(QMessageBox.StandardButton.Save)
         choice = dialog.exec()
-        if choice == QMessageBox.StandardButton.Cancel:
-            return False
         if choice == QMessageBox.StandardButton.Save:
             return self.save_file()
-        return choice == QMessageBox.StandardButton.Discard
+        if choice == QMessageBox.StandardButton.Discard:
+            return True
+        self.update_title()  # Resume normal autosave if the user keeps editing.
+        return False
+
+    def file_changed_on_disk(self):
+        tab = self._tabs[self._active_tab]
+        if tab.get('path') != self.current_file:
+            # Save As has already checked the new destination.
+            return False
+        try:
+            if self.file_stamp(self.current_file) == tab.get('stamp'):
+                return False
+            # Changing a tree color also replaces the file, but updates the
+            # saved source in all open tabs without saving their draft prose.
+            return self.current_file.read_text(encoding='utf-8-sig') != self._saved_source
+        except (OSError, UnicodeError):
+            return True
 
     def save_file(self, *, autosave=False) -> bool:
-        if self.current_file is None:
-            return self.save_as()
         self._autosave_timer.stop()
+        if self.current_file is None:
+            return False if autosave else self.save_as()
+        # A nested note can contain metadata even after all its prose is gone.
+        # Leave that deletion pending until the user explicitly saves it.
+        stats = self.editor.source_stats
+        if autosave and not stats.word_count and any(line.strip() for line in stats.saved):
+            return False
+        if self.file_changed_on_disk():
+            if autosave:
+                return False
+            choice = QMessageBox.warning(
+                self, "File changed on disk",
+                f"{self.current_file.name} has changed or been removed since you opened it.\n\n"
+                "Save the contents of this tab over the file? "
+                "To keep both versions, cancel and choose Save As.",
+                QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel)
+            if choice != QMessageBox.StandardButton.Save:
+                return False
         output = QSaveFile(str(self.current_file))
         if not output.open(QSaveFile.OpenModeFlag.WriteOnly):
             QMessageBox.critical(self, "Could not save file", f"{self.current_file}\n\n{output.errorString()}")
             return False
-        content = self.document_source().replace("\n", self.newline).encode("utf-8")
+        source = self.document_source()
+        content = source.replace("\n", self.newline).encode("utf-8")
         if self.has_bom:
             content = codecs.BOM_UTF8 + content
         if output.write(content) != len(content) or not output.commit():
@@ -5237,7 +5294,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Could not save file", f"{self.current_file}\n\n{error}")
             return False
         self.editor.document().setModified(False)
-        self._saved_text = self.document_source()
+        self._saved_text = source
         self._tabs[self._active_tab]['stamp'] = self.file_stamp(self.current_file)
         if not autosave:
             self.highlighter.enabled = self.current_file.suffix.lower() != ".txt"
@@ -5570,7 +5627,9 @@ class MainWindow(QMainWindow):
         name = self.current_file.name if self.current_file else "Untitled"
         dirty = self.has_unsaved_changes()
         if dirty and self.current_file is not None:
-            self._autosave_timer.start(750)
+            # Keep the first pending save deadline while typing in a nested note.
+            if not self._autosave_timer.isActive() or not parent_name(self._project_color_raw):
+                self._autosave_timer.start(750)
         else:
             self._autosave_timer.stop()
         title = name + ("*" if dirty else "")

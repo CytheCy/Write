@@ -6,9 +6,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QSettings, Qt, QTimer
+from PySide6.QtCore import QMimeData, QSettings, Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from main import MainWindow
 
@@ -114,12 +114,31 @@ class ProjectFileTests(unittest.TestCase):
             QTest.mouseRelease(tree.viewport(), Qt.MouseButton.LeftButton,
                                pos=tree.visualRect(index).center())
         prompt.assert_not_called()
-        self.assertFalse(tree.new_file_rect(self.window.project_model.index(str(self.note))).isEmpty())
+
+    def test_file_plus_requires_a_tree_click_even_for_the_active_note(self):
+        w = self.window
+        tree = w.project_tree
+        note = w.project_model.index(str(self.note))
+        self.assertEqual(tree.currentIndex(), note)
+        row = tree.visualRect(note)
+        point = row.center()
+        point.setX(row.right() - 10)
+        QTest.mouseMove(tree.viewport(), point)
+        self.assertTrue(tree.new_file_rect(note).isEmpty())
+        with patch('main.QInputDialog.getText', return_value=('', False)) as prompt:
+            QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=point)
+            prompt.assert_not_called()
+        folder_point = tree.visualRect(self.folder_index()).center()
+        QTest.mouseMove(tree.viewport(), folder_point)
+        self.assertTrue(tree.new_file_rect(note).contains(point))
+        QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=folder_point)
+        self.assertTrue(tree.new_file_rect(note).isEmpty())
 
     def test_file_plus_creates_nested_sibling_with_hidden_metadata(self):
         w = self.window
         tree = w.project_tree
         parent = w.project_model.index(str(self.note))
+        QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=tree.visualRect(parent).center())
         point = tree.new_file_rect(parent).center()
         with patch('main.QInputDialog.getText', return_value=('Child', True)) as prompt:
             QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=point)
@@ -142,6 +161,8 @@ class ProjectFileTests(unittest.TestCase):
         self.assertEqual(w.project_model.index(str(child_path)).parent(),
                          w.project_model.index(str(self.note)))
         child = w.project_model.index(str(child_path))
+        self.assertTrue(tree.new_file_rect(child).isEmpty())
+        QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton, pos=tree.visualRect(child).center())
         with patch('main.QInputDialog.getText', return_value=('Grandchild', True)):
             QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton,
                              pos=tree.new_file_rect(child).center())
@@ -160,6 +181,8 @@ class ProjectFileTests(unittest.TestCase):
         tree.expand(folder)
         self.app.processEvents()
         parent_index = model.index(str(parent))
+        QTest.mouseClick(tree.viewport(), Qt.MouseButton.LeftButton,
+                         pos=tree.visualRect(parent_index).center())
         point = tree.new_file_rect(parent_index).center()
         self.assertEqual(tree.indexAt(point), parent_index)
 
@@ -201,6 +224,122 @@ class ProjectFileTests(unittest.TestCase):
         self.assertEqual(w.editor.toPlainText(), 'First line\nSecond line')
         self.assertEqual(parent.read_text(), 'Parent text')
         self.assertEqual(sibling.read_text(), 'Other text')
+
+    def test_first_paste_marks_nested_tab_until_autosaved(self):
+        w = self.window
+        with patch('main.QInputDialog.getText', return_value=('Child', True)):
+            self.assertTrue(w.create_project_file(self.root, parent_file=self.note))
+        child = w.current_file
+        header = child.read_text()
+        content = QMimeData()
+        content.setText('First paste 🌱')
+        w.editor.insertFromMimeData(content)
+        self.assertEqual(w.editor.toPlainText(), content.text())
+        self.assertEqual(w.tab_bar.tabText(w.tab_bar.currentIndex()), 'Child.md*')
+        self.assertEqual(w.count_label.text(), '3 words')
+        self.assertEqual(child.read_text(), header)
+        QTest.qWait(900)
+        self.assertEqual(child.read_text(), header + content.text())
+        self.assertEqual(w.tab_bar.tabText(w.tab_bar.currentIndex()), 'Child.md')
+        self.assertEqual(self.note.read_text(), 'Original')
+
+    def test_blank_nested_draft_does_not_erase_saved_text(self):
+        w = self.window
+        with patch('main.QInputDialog.getText', return_value=('Child', True)):
+            self.assertTrue(w.create_project_file(self.root, parent_file=self.note))
+        child = self.root / 'Child.md'
+        w.editor.insertPlainText('Keep this paragraph')
+        self.assertTrue(w.save_file())
+        saved = child.read_bytes()
+        self.assertIn(b'Keep this paragraph', saved)
+        w.editor.selectAll()
+        w.editor.textCursor().removeSelectedText()
+        QTest.qWait(900)
+        self.assertEqual(child.read_bytes(), saved)
+        self.assertTrue(w.has_unsaved_changes())
+        w.activate_tab(0)
+        self.assertEqual(child.read_bytes(), saved)
+        w.activate_tab(1)
+        self.assertEqual(w.editor.toPlainText(), '')
+        self.assertTrue(w.has_unsaved_changes())
+        # Explicit Save still allows intentionally emptying the note.
+        self.assertTrue(w.save_file())
+        self.assertEqual(child.read_text(), '<!-- write-project-parent: existing.md -->\n')
+
+    def test_nested_note_autosaves_during_typing_and_before_tree_navigation(self):
+        w = self.window
+        with patch('main.QInputDialog.getText', return_value=('Child', True)):
+            self.assertTrue(w.create_project_file(self.root, parent_file=self.note))
+        child = w.current_file
+        self.assertTrue(w.set_project_file_color(child, '#528fdf'))
+        header = child.read_text()
+        for part in ('First', ' line', ' of text'):
+            QTest.keyClicks(w.editor, part)
+            QTest.qWait(300)
+        self.assertIn('First', child.read_text())
+        QTest.keyClicks(w.editor, ' and the last edit')
+        parent = w.project_model.index(str(self.note))
+        with patch.object(QMessageBox, 'exec', return_value=QMessageBox.StandardButton.Cancel) as prompt:
+            QTest.mouseClick(w.project_tree.viewport(), Qt.MouseButton.LeftButton,
+                             pos=w.project_tree.visualRect(parent).center())
+        prompt.assert_not_called()
+        self.assertEqual(w.current_file, self.note)
+        self.assertEqual(child.read_text(), header + 'First line of text and the last edit')
+        self.assertEqual(self.note.read_text(), 'Original')
+
+    def test_discard_on_exit_preserves_the_last_explicit_save(self):
+        w = self.window
+        with patch('main.QInputDialog.getText', return_value=('Child', True)):
+            self.assertTrue(w.create_project_file(self.root, parent_file=self.note))
+        w.editor.insertPlainText('Saved text')
+        self.assertTrue(w.save_file())
+        child = w.current_file
+        saved = child.read_bytes()
+        # Clearing all prose still requires a decision, even when leaving a nested note.
+        w.editor.selectAll()
+        w.editor.textCursor().removeSelectedText()
+        w.activate_tab(0)
+        w.editor.insertPlainText('Discarded edit')
+
+        def discard():
+            # The modal dialog runs its own event loop. Give autosave time to fire.
+            QTest.qWait(900)
+            return QMessageBox.StandardButton.Discard
+
+        with patch.object(QMessageBox, 'exec', side_effect=discard) as prompt:
+            self.assertTrue(w.close())
+        self.assertEqual(prompt.call_count, 2)
+        self.assertEqual(child.read_bytes(), saved)
+        self.assertEqual(self.note.read_text(), 'Original')
+
+    def test_older_window_cannot_silently_overwrite_saved_nested_note(self):
+        w = self.window
+        with patch('main.QInputDialog.getText', return_value=('Child', True)):
+            self.assertTrue(w.create_project_file(self.root, parent_file=self.note))
+        child = w.current_file
+        settings = QSettings(str(self.root / 'second.ini'), QSettings.Format.IniFormat)
+        settings.setValue('project_tree_path', str(self.root))
+        with patch('main.QSettings', return_value=settings):
+            older = MainWindow(child)
+        try:
+            w.editor.insertPlainText('Saved in the first window')
+            self.assertTrue(w.save_file())
+            saved = child.read_bytes()
+            older.scratchpad_editor.insertPlainText('Separate draft')
+            with patch.object(QMessageBox, 'warning',
+                              return_value=QMessageBox.StandardButton.Cancel) as warning:
+                older.autosave_document()
+                warning.assert_not_called()
+                self.assertEqual(child.read_bytes(), saved)
+                self.assertFalse(older.save_file())
+                warning.assert_called_once()
+            self.assertTrue(older.has_unsaved_changes())
+            self.assertEqual(child.read_bytes(), saved)
+            self.assertEqual(older.scratchpad_editor.toPlainText(), 'Separate draft')
+        finally:
+            older._updating = True
+            older.close()
+            older.deleteLater()
 
 
 if __name__ == '__main__':

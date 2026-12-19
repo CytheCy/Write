@@ -15,6 +15,12 @@ def parent_header(name):
     return f'<!-- write-project-parent: {quote(name, safe="")} -->\n'
 
 
+def parent_name(header):
+    # The color marker may precede the parent marker.
+    match = PARENT_HEADER.match(COLOR_HEADER.sub('', header))
+    return unquote(match[1]) if match else None
+
+
 def read_parent(path):
     try:
         info = path.stat()
@@ -33,10 +39,7 @@ def _read_parent(path, signature):
             header = stream.read(1024).decode('utf-8-sig', errors='replace')
     except OSError:
         return None
-    # The color marker may precede the parent marker.
-    header = COLOR_HEADER.sub('', header)
-    match = PARENT_HEADER.match(header)
-    return unquote(match[1]) if match else None
+    return parent_name(header)
 
 
 class _Node:
