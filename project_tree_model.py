@@ -78,7 +78,8 @@ class ProjectTreeModel(QAbstractItemModel):
 
     def _folder_rows(self, folder):
         """Build a fresh hierarchy without changing the rows Qt is displaying."""
-        paths = sorted(folder.path.iterdir(), key=lambda p: (not p.is_dir(), p.name.casefold(), p.name))
+        paths = sorted((path for path in folder.path.iterdir() if not path.name.startswith('.')),
+                       key=lambda p: (not p.is_dir(), p.name.casefold(), p.name))
         children = [self._node(path) for path in paths]
         siblings = {node.path.name: node for node in children
                     if node.path.suffix.lower() == '.md' and not node.path.is_dir()}
@@ -163,7 +164,9 @@ class ProjectTreeModel(QAbstractItemModel):
                 return QModelIndex()
             if path == self._root.path:
                 return self._index_for(self._root)
-            if not path.is_relative_to(self._root.path) or not path.exists():
+            if (not path.is_relative_to(self._root.path)
+                    or any(part.startswith('.') for part in path.relative_to(self._root.path).parts)
+                    or not path.exists()):
                 return QModelIndex()
             folder = self._node(path.parent)
             if folder is not self._root and folder.parent is None:

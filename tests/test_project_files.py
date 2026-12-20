@@ -51,6 +51,34 @@ class ProjectFileTests(unittest.TestCase):
             QTest.qWait(10)
         self.fail('Folder did not appear in the tree')
 
+    def test_project_tree_hides_dot_prefixed_files_and_folders(self):
+        model = self.window.project_model
+        hidden_file = self.root / '.draft.md'
+        hidden_folder = self.root / '.private-dir'
+        hidden_file.write_text('Hidden')
+        hidden_folder.mkdir()
+        (hidden_folder / 'settings.ini').write_text('Hidden')
+        nested_hidden = self.folder / '.private.md'
+        nested_hidden.write_text('Hidden')
+        visible = self.folder / 'visible.md'
+        visible.write_text('Visible')
+        model.refresh(str(self.root))
+        model.refresh(str(self.folder))
+
+        root_index = model.index(str(self.root))
+        root_names = [model.index(row, 0, root_index).data()
+                      for row in range(model.rowCount(root_index))]
+        folder_index = model.index(str(self.folder))
+        folder_names = [model.index(row, 0, folder_index).data()
+                        for row in range(model.rowCount(folder_index))]
+        self.assertNotIn(hidden_file.name, root_names)
+        self.assertNotIn(hidden_folder.name, root_names)
+        self.assertNotIn(nested_hidden.name, folder_names)
+        self.assertIn(visible.name, folder_names)
+        for path in (hidden_file, hidden_folder, hidden_folder / 'settings.ini', nested_hidden):
+            with self.subTest(path=path):
+                self.assertFalse(model.index(str(path)).isValid())
+
     def test_folder_plus_creates_and_opens_note_preserving_dirty_tab(self):
         w = self.window
         w.editor.insertPlainText('Pending ')
