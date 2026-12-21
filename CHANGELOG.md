@@ -1,5 +1,7 @@
 # Unreleased
 
+- Show spelling suggestions on the first right-click even if the text moves as the menu opens.
+
 - Preserve the visible text position when background spelling checks measure offscreen paragraphs, and keep right-click menus from revealing Markdown source at an old caret.
 
 - Keep the selected lookup word at the same screen height when closing a reference panel.

@@ -114,6 +114,56 @@ class SpellingTests(unittest.TestCase):
         finally:
             menu.deleteLater()
 
+    def test_menu_uses_underline_between_multiline_code_spans(self):
+        self.window.show()
+        self.editor.setPlainText('`code\nend` speling `start\ncode`')
+        self.app.processEvents()
+        self.assertEqual(self.marked(), ['speling'])
+        cursor = self.editor.document().find('speling')
+        cursor.setPosition(cursor.selectionStart() + 3)
+        menu = self.spelling.context_menu(self.editor.cursorRect(cursor).center())
+        try:
+            self.assertIn('spelling', [action.text() for action in menu.actions()])
+        finally:
+            menu.deleteLater()
+
+    def test_first_right_click_keeps_word_when_view_restores(self):
+        self.window.show()
+        editor = self.editor
+        editor.setPlainText('hello world\n' * 10 + 'hello speling\n' + 'hello world\n' * 60)
+        self.app.processEvents()
+        self.assertEqual(self.marked(), ['speling'])
+        clicked = editor.document().find('speling')
+        clicked.setPosition(clicked.selectionStart() + 3)
+        # A pending view restoration moves a different line under the mouse
+        # during the press, before the platform sends the context menu event.
+        editor.preserve_view_at(editor.textCursor())
+        editor.verticalScrollBar().setValue(80)
+        point = editor.cursorRect(clicked).center()
+        self.assertTrue(editor.viewport().rect().contains(point))
+        QTest.mouseClick(editor.viewport(), Qt.MouseButton.RightButton, pos=point)
+        self.assertNotEqual(editor.cursorForPosition(point).position(), clicked.position())
+
+        labels = []
+
+        def correct():
+            menu = self.app.activePopupWidget()
+            try:
+                for action in menu.actions():
+                    labels.append(action.text())
+                    if action.text() == 'spelling':
+                        action.trigger()
+                        break
+            finally:
+                menu.close()
+
+        event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, point,
+                                  editor.viewport().mapToGlobal(point))
+        QTimer.singleShot(0, correct)
+        editor.contextMenuEvent(event)
+        self.assertIn('spelling', labels)
+        self.assertIn('hello spelling', editor.toPlainText())
+
     def test_right_click_does_not_reveal_markdown_at_dismissed_caret(self):
         self.window.show()
         self.app.processEvents()
@@ -192,8 +242,8 @@ class SpellingTests(unittest.TestCase):
         observed = []
         build_menu = self.spelling.context_menu
 
-        def make_menu(point):
-            menu = build_menu(point)
+        def make_menu(point, target=None):
+            menu = build_menu(point, target)
 
             def scan():
                 try:
@@ -253,8 +303,8 @@ class SpellingTests(unittest.TestCase):
                 self.assertGreater(editor.horizontalScrollBar().maximum(), horizontal)
                 observed = []
 
-                def make_menu(point):
-                    menu = build_menu(point)
+                def make_menu(point, target=None):
+                    menu = build_menu(point, target)
 
                     def interact():
                         try:

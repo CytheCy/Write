@@ -477,8 +477,8 @@ class AITests(unittest.TestCase):
 
         build_menu = editor.spelling.context_menu
 
-        def choose(position):
-            menu = build_menu(position)
+        def choose(position, target=None):
+            menu = build_menu(position, target)
             def activate():
                 action = next(action for action in menu.actions()
                               if action.text() == 'Alternative Sentences')
@@ -495,8 +495,8 @@ class AITests(unittest.TestCase):
         cursor.clearSelection()
         editor.setTextCursor(cursor)
 
-        def no_selection(position):
-            menu = build_menu(position)
+        def no_selection(position, target=None):
+            menu = build_menu(position, target)
             self.assertNotIn('Alternative Sentences', [action.text() for action in menu.actions()])
             menu.aboutToShow.connect(lambda: QTimer.singleShot(0, menu.close))
             return menu

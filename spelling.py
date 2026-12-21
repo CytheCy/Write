@@ -368,53 +368,61 @@ class Spelling(QObject):
         cursor.endEditBlock()
         self.refresh()
 
-    def context_menu(self, position):
-        menu = self.editor.createStandardContextMenu(position)
-        # Resolve only the clicked paragraph, even if a large initial check has
-        # not reached it yet. Opening a menu must not drain the background queue.
-        clicked = self.editor.cursorForPosition(position)
+    def misspelling_at(self, clicked):
+        if not self.enabled:
+            return None
         block = clicked.block()
         cache = self.editor.block_data(block).spelling
-        cache_current = self._pending_start is None or self._pending_start.position() > block.position()
-        in_code = (cache.before is not None if cache_current and cache is not None and cache.markdown
-                   else block.userState() == 1 or block.previous().userState() == 1)
-        if cache_current and cache is not None and cache.markdown:
-            if cache.inline_before is not None:
-                _, closing, end = cache.inline_before
-                in_code |= (closing != block or clicked.positionInBlock() <
-                            len(block.text()[:end].encode('utf-16-le')) // 2)
-            if cache.inline_after is not None and cache.inline_after[0] == block:
-                opening = block.text().rfind('`')
-                in_code |= clicked.positionInBlock() >= len(block.text()[:opening].encode('utf-16-le')) // 2
-        if self.enabled and not (self.highlighter.enabled and in_code):
-            text = block.text()
-            offset = clicked.positionInBlock()
-            for start, end, word in prose_words(text, self.highlighter.enabled):
-                qt_start = len(text[:start].encode('utf-16-le')) // 2
-                qt_end = qt_start + len(text[start:end].encode('utf-16-le')) // 2
-                if not qt_start <= offset <= qt_end:
-                    continue
-                normalized = self.normalize(word)
-                if normalized in self.personal or normalized in self.ignored or self.known(normalized):
-                    break
-                cursor = QTextCursor(block)
-                cursor.setPosition(block.position() + qt_start)
-                cursor.setPosition(block.position() + qt_end, QTextCursor.MoveMode.KeepAnchor)
-                word = cursor.selectedText()
-                first = menu.actions()[0]
-                suggestions = self.suggestions(word)
-                for suggestion in suggestions:
-                    action = menu.addAction(suggestion)
-                    action.triggered.connect(lambda checked=False, value=suggestion, c=QTextCursor(cursor): self.replace(c, value))
-                    menu.insertAction(first, action)
-                if not suggestions:
-                    action = menu.addAction('No spelling suggestions')
-                    action.setEnabled(False)
-                    menu.insertAction(first, action)
-                for label, permanent in (('Ignore for this session', False), ('Add to dictionary', True)):
-                    action = menu.addAction(label)
-                    action.triggered.connect(lambda checked=False, w=word, p=permanent: self.accept_word(w, p))
-                    menu.insertAction(first, action)
-                menu.insertSeparator(first)
+        # Use the same ranges that produced the underlines. Parsing this line
+        # alone can misinterpret Markdown delimiters spanning several lines.
+        if (cache is not None and cache.markdown == self.highlighter.enabled
+                and (self._pending_start is None or self._pending_start.position() > block.position())):
+            for selection in cache.selections:
+                cursor = selection.cursor
+                if cursor.selectionStart() <= clicked.position() <= cursor.selectionEnd():
+                    return QTextCursor(cursor)
+            return None
+
+        # Resolve only the clicked paragraph if the scan hasn't reached it yet.
+        if self.highlighter.enabled and (block.userState() == 1 or block.previous().userState() == 1):
+            return None
+        text = block.text()
+        offset = clicked.positionInBlock()
+        for start, end, word in prose_words(text, self.highlighter.enabled):
+            qt_start = len(text[:start].encode('utf-16-le')) // 2
+            qt_end = qt_start + len(text[start:end].encode('utf-16-le')) // 2
+            if not qt_start <= offset <= qt_end:
+                continue
+            normalized = self.normalize(word)
+            if normalized in self.personal or normalized in self.ignored or self.known(normalized):
                 break
+            cursor = QTextCursor(block)
+            cursor.setPosition(block.position() + qt_start)
+            cursor.setPosition(block.position() + qt_end, QTextCursor.MoveMode.KeepAnchor)
+            return cursor
+        return None
+
+    def context_menu(self, position, clicked=None):
+        if clicked is None:
+            clicked = self.editor.cursorForPosition(position)
+        cursor = self.misspelling_at(clicked)
+        menu = self.editor.createStandardContextMenu(position)
+        if cursor is None:
+            return menu
+        word = cursor.selectedText()
+        first = menu.actions()[0]
+        suggestions = self.suggestions(word)
+        for suggestion in suggestions:
+            action = menu.addAction(suggestion)
+            action.triggered.connect(lambda checked=False, value=suggestion, c=QTextCursor(cursor): self.replace(c, value))
+            menu.insertAction(first, action)
+        if not suggestions:
+            action = menu.addAction('No spelling suggestions')
+            action.setEnabled(False)
+            menu.insertAction(first, action)
+        for label, permanent in (('Ignore for this session', False), ('Add to dictionary', True)):
+            action = menu.addAction(label)
+            action.triggered.connect(lambda checked=False, w=word, p=permanent: self.accept_word(w, p))
+            menu.insertAction(first, action)
+        menu.insertSeparator(first)
         return menu

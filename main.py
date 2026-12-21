@@ -28,6 +28,7 @@ from PySide6.QtGui import (
     QActionGroup,
     QColor,
     QClipboard,
+    QContextMenuEvent,
     QCursor,
     QDesktopServices,
     QDrag,
@@ -1062,6 +1063,7 @@ class NoteEditor(QTextEdit):
         self.table_regions = []
         self._table_layouts = {}
         self._table_edit_position = None
+        self._context_press = None
         self._copy_pressed_panel = None
         self._hovered_code_panel = None
         self._hovered_link = False
@@ -1481,6 +1483,7 @@ class NoteEditor(QTextEdit):
         self.code_panels = []
         self.table_regions = []
         self._table_layouts = {}
+        self._context_press = None
         self._copy_pressed_panel = None
         self._hovered_code_panel = None
         self._hovered_link = False
@@ -2093,6 +2096,12 @@ class NoteEditor(QTextEdit):
 
     def mousePressEvent(self, event):  # noqa: N802 (Qt API)
         self.restore_layout_scroll()
+        # Restoring the edit view can move a different line under the pointer
+        # before Qt delivers the context menu event.
+        self._context_press = None
+        if event.button() == Qt.MouseButton.RightButton:
+            point = event.position().toPoint()
+            self._context_press = (point, self.cursorForPosition(point))
         self.restore_edit_view(finish=True)
         horizontal = self.horizontalScrollBar().value()
         self._copy_pressed_panel = None
@@ -2213,6 +2222,11 @@ class NoteEditor(QTextEdit):
 
     def contextMenuEvent(self, event):  # noqa: N802
         self.restore_layout_scroll()
+        press, self._context_press = self._context_press, None
+        clicked = None
+        if (event.reason() == QContextMenuEvent.Reason.Mouse and press is not None
+                and (event.pos() - press[0]).manhattanLength() < QApplication.startDragDistance()):
+            clicked = press[1]
         selection = QTextCursor(self.textCursor())
         alternative_action = None
         chosen = None
@@ -2228,7 +2242,7 @@ class NoteEditor(QTextEdit):
 
         bar.valueChanged.connect(restore_horizontal)
         try:
-            menu = (self.spelling.context_menu(event.pos()) if hasattr(self, 'spelling')
+            menu = (self.spelling.context_menu(event.pos(), clicked) if hasattr(self, 'spelling')
                     else self.createStandardContextMenu(event.pos()))
             if selection.selectedText().strip() and not self.isReadOnly():
                 menu.addSeparator()
@@ -2244,6 +2258,13 @@ class NoteEditor(QTextEdit):
             self.alternativeSentencesRequested.emit(selection)
 
     def resizeEvent(self, event):  # noqa: N802
+        # The ribbon and splitters can change width over multiple frames.
+        # Capture the caret before QTextEdit rewraps the document each time.
+        if (event.oldSize().isValid() and event.oldSize().width() != event.size().width()
+                and not self._loading_document and not self._layout_batch_depth
+                and self._edit_view_top is None
+                and self.viewport().rect().intersects(self.cursorRect())):
+            self.preserve_view_at(self.textCursor())
         super().resizeEvent(event)
         self.update_page_margins()
         self.update_scroll_range()
@@ -2860,22 +2881,7 @@ class MainWindow(QMainWindow):
         self.reference_tools = ReferenceTools(self.settings, self)
         self.reference_panels = self.reference_tools.panels
         for name, panel in self.reference_panels.items():
-            reference_layout = panel.layout()
-            header = QHBoxLayout()
-            header.addWidget(QLabel(name), 1)
-            if name == 'Dictionary':
-                self.dictionary_replace_button = BoxIconButton('right-arrow-alt', panel)
-                self.dictionary_replace_button.setFixedSize(30, 30)
-                self.dictionary_replace_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-                self.dictionary_replace_button.setCursor(Qt.CursorShape.PointingHandCursor)
-                self.dictionary_replace_button.setToolTip('Replace selected text with dictionary word')
-                self.dictionary_replace_button.setAccessibleName('Replace selected text with dictionary word')
-                self.dictionary_replace_button.clicked.connect(self.replace_with_dictionary_word)
-                self.dictionary_replace_button.setEnabled(False)
-                self.editor.selectionChanged.connect(self.update_dictionary_replace_button)
-                panel.search_input.textChanged.connect(self.update_dictionary_replace_button)
-                header.addWidget(self.dictionary_replace_button)
-            reference_layout.insertLayout(0, header)
+            self.setup_reference_header(name, panel)
             self.left_panels.addWidget(panel)
         self.ai_panel = AIPanel(self, BoxIconButton)
         self.editor.alternativeSentencesRequested.connect(self.show_alternative_sentences)
@@ -4788,13 +4794,32 @@ class MainWindow(QMainWindow):
             self.editor.setTextCursor(cursor)
             self.open_reference_panel('Dictionary', word=word)
 
-    def update_dictionary_replace_button(self):
-        word = self.reference_panels['Dictionary'].search_input.text().strip()
-        self.dictionary_replace_button.setEnabled(
-            self.editor.textCursor().hasSelection() and bool(word))
+    def setup_reference_header(self, name, panel):
+        header = QHBoxLayout()
+        header.addWidget(QLabel(name), 1)
+        button = BoxIconButton('right-arrow-alt', panel)
+        button.setFixedSize(30, 30)
+        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        source = 'Moby Thesaurus' if name == 'Moby Thesaurus' else name.lower()
+        label = f'Replace selected text with {source} word'
+        button.setToolTip(label)
+        button.setAccessibleName(label)
+        button.clicked.connect(lambda: self.replace_with_reference_word(panel))
+        panel.replace_button = button
+        header.addWidget(button)
+        panel.layout().insertLayout(0, header)
 
-    def replace_with_dictionary_word(self):
-        word = self.reference_panels['Dictionary'].search_input.text().strip()
+        def update_button():
+            button.setEnabled(self.editor.textCursor().hasSelection()
+                              and bool(panel.search_input.text().strip()))
+
+        self.editor.selectionChanged.connect(update_button)
+        panel.search_input.textChanged.connect(update_button)
+        update_button()
+
+    def replace_with_reference_word(self, panel):
+        word = panel.search_input.text().strip()
         cursor = self.editor.textCursor()
         if not word or not cursor.hasSelection():
             return

@@ -440,9 +440,9 @@ class RibbonTests(unittest.TestCase):
             self.app.processEvents()
             self.assertEqual(panel.search_input.text(), 'peaceful')
         self.assertEqual(editor.textCursor().selectedText(), 'peacful')
-        self.assertTrue(w.dictionary_replace_button.isEnabled())
+        self.assertTrue(panel.replace_button.isEnabled())
         top = editor.cursorRect().top()
-        QTest.mouseClick(w.dictionary_replace_button, Qt.MouseButton.LeftButton)
+        QTest.mouseClick(panel.replace_button, Qt.MouseButton.LeftButton)
         QTest.qWait(30)
         self.assertEqual(editor.toPlainText(), 'The peaceful waters.')
         self.assertEqual(editor.textCursor().selectedText(), 'peaceful')
@@ -450,30 +450,80 @@ class RibbonTests(unittest.TestCase):
         QTest.keyClick(editor, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
         self.assertEqual(editor.toPlainText(), 'The peacful waters.')
 
-    def test_dictionary_replacement_requires_selection_and_nonempty_entry(self):
+    def test_reference_replacement_requires_selection_and_nonempty_entry(self):
+        for name in ('Dictionary', 'Thesaurus', 'Moby Thesaurus'):
+            with self.subTest(name=name):
+                self.check_reference_replacement(name)
+                self.window.reference_panels[name].search_input.clear()
+
+    def check_reference_replacement(self, name):
         w = self.window
         editor = w.editor
-        panel = w.reference_panels['Dictionary']
+        panel = w.reference_panels[name]
         editor.setPlainText('Keep this text.')
-        w.open_reference_panel('Dictionary')
+        w.open_reference_panel(name)
+        self.assertEqual(panel.replace_button.icon_name, 'right-arrow-alt')
         panel.search_input.setText('replacement')
-        self.assertFalse(w.dictionary_replace_button.isEnabled())
-        w.replace_with_dictionary_word()
+        self.assertFalse(panel.replace_button.isEnabled())
+        w.replace_with_reference_word(panel)
         self.assertEqual(editor.toPlainText(), 'Keep this text.')
         editor.selectAll()
-        self.assertTrue(w.dictionary_replace_button.isEnabled())
+        self.assertTrue(panel.replace_button.isEnabled())
         # Editing the entry must retain the document selection.
         QTest.mouseClick(panel.search_input, Qt.MouseButton.LeftButton)
         panel.search_input.selectAll()
         QTest.keyClicks(panel.search_input, '   ')
         self.assertEqual(editor.textCursor().selectedText(), 'Keep this text.')
-        self.assertFalse(w.dictionary_replace_button.isEnabled())
-        w.replace_with_dictionary_word()
+        self.assertFalse(panel.replace_button.isEnabled())
+        w.replace_with_reference_word(panel)
         self.assertEqual(editor.toPlainText(), 'Keep this text.')
         panel.search_input.setText('  Revised  ')
-        self.assertTrue(w.dictionary_replace_button.isEnabled())
-        QTest.mouseClick(w.dictionary_replace_button, Qt.MouseButton.LeftButton)
+        self.assertTrue(panel.replace_button.isEnabled())
+        QTest.mouseClick(panel.replace_button, Qt.MouseButton.LeftButton)
         self.assertEqual(editor.toPlainText(), 'Revised')
+        self.assertEqual(editor.textCursor().selectedText(), 'Revised')
+        QTest.keyClick(editor, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(editor.toPlainText(), 'Keep this text.')
+
+    def test_opening_left_panel_keeps_visible_caret_at_same_height(self):
+        self.check_panel_caret(auto_hide=False)
+
+    def test_revealing_ribbon_and_opening_panel_keeps_visible_caret_at_same_height(self):
+        self.check_panel_caret(auto_hide=True)
+
+    def check_panel_caret(self, *, auto_hide):
+        w = self.window
+        editor = w.editor
+        if auto_hide:
+            w.set_ribbon_auto_hide(True)
+            w.update_ribbon_visibility()
+            QTest.qWait(50)
+        paragraph = 'A peaceful place with flowing waters and tall trees. ' * 8
+        editor.setPlainText('\n'.join([paragraph] * 240), defer_presentation=True)
+        cursor = QTextCursor(editor.document().findBlockByNumber(120))
+        cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+        editor.setTextCursor(cursor)
+        QTest.qWait(30)
+        bar = editor.verticalScrollBar()
+        bar.setValue(bar.value() + editor.cursorRect().top() - editor.viewport().height() // 2)
+        QTest.qWait(30)
+        QTest.mouseClick(editor.viewport(), Qt.MouseButton.LeftButton,
+                         pos=editor.viewport().rect().center())
+        QTest.qWait(30)
+        top = editor.cursorRect().top()
+        width = editor.viewport().width()
+        self.assertTrue(editor.viewport().rect().intersects(editor.cursorRect()))
+
+        if auto_hide:
+            w.update_ribbon_visibility(reveal=True, animate=True)
+            QTest.qWait(w.ribbon_animation.duration() + 80)
+            self.assertEqual(editor.cursorRect().top(), top)
+        button = 'Project tree' if auto_hide else 'Scatchpad'
+        QTest.mouseClick(w.ribbon_buttons[button], Qt.MouseButton.LeftButton)
+        self.assertTrue(w.left_panels.isVisible())
+        QTest.qWait(150)
+        self.assertLess(editor.viewport().width(), width)
+        self.assertEqual(editor.cursorRect().top(), top)
 
     def test_ctrl_l_keeps_hovered_word_at_same_height_after_rewrapping(self):
         w = self.window
@@ -517,7 +567,7 @@ class RibbonTests(unittest.TestCase):
                 self.assertIsNone(editor._edit_view_cursor)
                 panel = w.reference_panels['Dictionary']
                 panel.search_input.setText('untroubled')
-                QTest.mouseClick(w.dictionary_replace_button, Qt.MouseButton.LeftButton)
+                QTest.mouseClick(panel.replace_button, Qt.MouseButton.LeftButton)
                 QTest.qWait(30)
                 self.assertEqual(editor.textCursor().selectedText(), 'untroubled')
                 self.assertLessEqual(abs(editor.cursorRect().top() - top), 2)
